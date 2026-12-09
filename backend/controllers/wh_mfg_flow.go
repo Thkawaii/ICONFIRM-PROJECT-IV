@@ -170,13 +170,16 @@ func flowPlanningPCPIndex() map[string]map[string]string {
 		// WH จะเห็นวันเดิมทั้งที่แผนเลื่อนไปแล้ว
 		//
 		// Specification sheet เป็นตัวสำรองเฉพาะเครื่องที่ไม่มีในแผน
-		country := pickField(row, "Country Name", extraColumnPrefix+"Country Name")
+		// อ่านประเทศด้วยกติกาเดียวกับฝั่ง QA / สืบประวัติ (planValue) คือแกะ ="..."
+		// ที่ Excel ห่อมา และถือว่า "-" คือไม่ได้กรอก ไม่งั้นหน้า WH กับหน้า QA
+		// จะตอบประเทศของเครื่องคันเดียวกันคนละค่า
+		country := planCountryText(pickField(row, "Country Name", extraColumnPrefix+"Country Name"))
 		mainLine := pickField(row, "Main line", extraColumnPrefix+"Main line")
 		standBy := pickField(row, "Stand by shipping", extraColumnPrefix+"Stand by shipping")
 		planConflict := ""
 
 		if p, ok := plan[key]; ok {
-			pCountry := pickField(p, "Country Name", extraColumnPrefix+"Country Name")
+			pCountry := planCountryText(pickField(p, "Country Name", extraColumnPrefix+"Country Name"))
 			pMain := pickField(p, "Main line", extraColumnPrefix+"Main line")
 			pStandBy := pickField(p, "Stand by shipping", extraColumnPrefix+"Stand by shipping")
 
@@ -221,13 +224,25 @@ func flowPlanningPCPIndex() map[string]map[string]string {
 		out[key] = map[string]string{
 			"Machine S/N":       pickField(p, "Machine", extraColumnPrefix+"Machine"),
 			"Lot no.":           pickField(p, "LOT NO.", extraColumnPrefix+"LOT NO."),
-			"Customer name":     pickField(p, "Country Name", extraColumnPrefix+"Country Name"),
+			"Customer name":     planCountryText(pickField(p, "Country Name", extraColumnPrefix+"Country Name")),
 			"Main line":         pickField(p, "Main line", extraColumnPrefix+"Main line"),
 			"Stand by shipping": pickField(p, "Stand by shipping", extraColumnPrefix+"Stand by shipping"),
 			"Plan conflict":     "เครื่องนี้อยู่ในชีต Daily plan แต่ไม่มีในชีต Specification sheet",
 		}
 	}
 	return out
+}
+
+// planCountryText: ค่าประเทศจากชีตแผน ที่ล้างให้อ่านได้แล้ว
+//
+// แกะ ="..." ที่ Excel ห่อข้อความมา และถือว่า "-" คือไม่ได้กรอก
+// กติกาเดียวกับ planValue ที่หน้า QA และการสืบประวัติใช้กับช่องเดียวกันนี้
+func planCountryText(v string) string {
+	v = strings.TrimSpace(unwrapExcelText(v))
+	if v == "-" {
+		return ""
+	}
+	return v
 }
 
 // sameDateText: ข้อความวันที่สองค่านี้หมายถึงวันเดียวกันหรือไม่
@@ -245,8 +260,24 @@ func sameDateText(a, b string) bool {
 // flowAllocIndex: แผนรายเครื่อง key = เลขเครื่องแบบ normalize
 //
 // รวมสองแหล่ง: Planning PCP (แหล่งหลักตอนนี้) และ Planning WH ที่อัปไว้แต่เดิม
-// ของเดิมชนะเมื่อเครื่องเดียวกันมีทั้งสองแหล่ง เพราะมี P/N + S/N รายเครื่องครบกว่า
-// ทำให้เครื่องที่ค้างอยู่ในสายการผลิตเดินงานต่อจนจบได้ ไม่สะดุดตอนเปลี่ยนไฟล์
+//
+// ---------------------------------------------------------------------------
+// รวมทีละช่อง ไม่ใช่ทับทั้งแถว
+//
+// ของเดิมเขียนว่า out[key] = row คือให้ไฟล์ Planning WH ทับแถวของ Planning PCP
+// ทั้งแถว เหตุผลตอนนั้นคือไฟล์เก่ามี P/N + S/N รายเครื่องครบกว่า เครื่องที่ค้าง
+// อยู่ในสายการผลิตจะได้เดินงานต่อจนจบ
+//
+// ผลข้างเคียงคือช่องอื่นของแถวนั้นถูกลากไปด้วย โดยเฉพาะ "Customer name"
+// ซึ่งเป็นประเทศปลายทางที่ด่านสแกนเอาไปเทียบกับช่อง "ส่งออกไปประเทศ" ของทะเบียน
+// ใบอนุญาตนำเข้า เครื่องที่ยังค้างอยู่ในไฟล์เก่าจึงถูกเทียบด้วยประเทศที่แช่ไว้
+// ตั้งแต่วันนั้น ไม่ใช่ประเทศในชีต Daily plan ที่คนแก้แผนอัปทับไว้ล่าสุด
+// หน้างานยิงไม่ผ่านทั้งที่แผนปัจจุบันกับใบอนุญาตตรงกันอยู่แล้ว
+//
+// ตรงนี้จึงรวมทีละช่อง: ช่องไหนที่ Planning PCP มีค่า ใช้ของ PCP (วันจ่าย ประเทศ
+// Product Spec) ช่องที่ PCP ไม่มี ค่อยหยิบจากไฟล์เก่ามาเติม เครื่องที่อยู่แต่ใน
+// ไฟล์เก่าอย่างเดียวยังได้ทั้งแถวเหมือนเดิม จึงไม่มีใครตกหล่นจากรายการ
+// ---------------------------------------------------------------------------
 func flowAllocIndex() map[string]map[string]string {
 	out := flowPlanningPCPIndex()
 	for _, row := range loadUploadRows(models.DatasetEngineITAlloc) {
@@ -255,7 +286,23 @@ func flowAllocIndex() map[string]map[string]string {
 		if key == "" {
 			continue
 		}
-		out[key] = row
+		cur, ok := out[key]
+		if !ok {
+			// เครื่องนี้ไม่มีในแผน PCP — ใช้แถวของไฟล์เก่าทั้งแถวเหมือนเดิม
+			out[key] = row
+			continue
+		}
+		merged := make(map[string]string, len(cur)+len(row))
+		for k, v := range row {
+			merged[k] = v
+		}
+		// แผน PCP ชนะทุกช่องที่มีค่า ช่องที่เว้นว่างไว้ค่อยปล่อยให้ค่าเก่ายืนแทน
+		for k, v := range cur {
+			if strings.TrimSpace(v) != "" {
+				merged[k] = v
+			}
+		}
+		out[key] = merged
 	}
 	return out
 }
@@ -394,7 +441,7 @@ type FlowMachine struct {
 	// PlanConflict = สองชีตในไฟล์ Planning PCP บอกไม่ตรงกัน
 	// ว่าง = ไม่มีปัญหา · ไม่บล็อกการจ่ายของ แค่เตือนว่าคนแก้แผนไม่ครบ
 	PlanConflict string `json:"planConflict"`
-	SpecCode  string `json:"specCode"`
+	SpecCode     string `json:"specCode"`
 	// ITDevice = ชนิด IT ของเครื่อง (จาก Planning MFG) เช่น IT(Satellite, iridium)
 	ITDevice string `json:"itDevice"`
 
@@ -500,7 +547,15 @@ func buildFlowMachineWith(machineNo string, alloc map[string]map[string]string,
 			MFGNeedsSerial: spec.MFGNeedsSerial,
 		}
 
-		if spec.Source == FlowSourceAllocation {
+		// IT Controller ไม่รับ P/N + S/N ที่กำหนดไว้ล่วงหน้าจากไฟล์แผนอีกแล้ว
+		//
+		// กติกาปัจจุบันคือ WH หยิบกล่องไหนก็ได้ที่ขออนุญาตส่งไปประเทศเดียวกับเครื่อง
+		// คันนั้น ความถูกต้องไปตรวจตอนสแกนกับทะเบียนใบนำเข้า (ดูบล็อก itcOpen ข้างล่าง)
+		//
+		// ไฟล์ Planning WH เก่าที่ยังค้างอยู่ในระบบมีคอลัมน์ IT Part no. / IT Serial no.
+		// ถ้าปล่อยให้อ่านเข้ามา กล่องจะถูกล็อกกลับไปเป็นตัวที่ไฟล์เก่าระบุ แล้ว WH
+		// จะยิงกล่องอื่นไม่ผ่าน โดยขึ้นแค่ "ข้อมูลไม่ถูกต้อง" ไม่บอกว่าเพราะอะไร
+		if spec.Source == FlowSourceAllocation && spec.Code != ComponentITC {
 			item.ExpectedPartNo = pickField(allocRow, spec.AllocPartKeys...)
 			item.ExpectedSerialNo = pickField(allocRow, spec.AllocSerialKeys...)
 		}

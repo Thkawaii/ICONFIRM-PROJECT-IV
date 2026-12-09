@@ -313,6 +313,13 @@ export function setLicenseIssueDate({
 // แต่ไม่ได้ต่ออายุ — ต้องมีคนกดยืนยัน เพราะคนหน้างานเท่านั้นที่รู้ว่าจบแล้วจริง
 // ---------------------------------------------------------------------------
 
+// รายการใบที่ถูกกดอนุมัติปิดทั้งหมด
+//
+// แท็บใบอนุญาตนำออกอ่านข้อมูลใบจาก API ของตัวเอง จึงไม่รู้ว่าใบไหนถูกปิดไปแล้ว
+export function listManualCloses() {
+  return apiFetch('/license-overview/close');
+}
+
 export function closeLicenseManually({
   type,
   licenseNo,

@@ -252,7 +252,8 @@ function escapeHtml(str) {
 }
 export function scanErrorAlert(text, {
   hint,
-  rows
+  rows,
+  note
 } = {}) {
   // hint (เช่น "กรุณาติดต่อ ADMIN") ต่อท้ายข้อความเป็นบรรทัดเดียวกัน ไม่มีกล่องสี/ไอคอน
   const msg = String(text || '').trim();
@@ -276,10 +277,20 @@ export function scanErrorAlert(text, {
         </div>`).join('')}
     </div>` : '';
 
+  // note = ประโยคสั้นบรรทัดเดียวใต้ข้อความหลัก ไม่มีกล่อง ไม่มีป้ายซ้าย-ขวา
+  //
+  //   ข้อมูลไม่ถูกต้อง
+  //   เครื่อง SK2101002 จ่ายไปแล้ว
+  //
+  // ต่างจาก rows ตรงที่ rows ใช้วางสองค่าที่ชนกันให้อ่านเทียบกัน ส่วน note
+  // ใช้บอกสถานะที่เป็นประโยคเดียวจบ ถ้าเอาไปใส่ rows จอมือถือจะหักเป็นสองบรรทัด
+  const noteText = String(note || '').trim();
+  const noteHtml = noteText ? `<div class="scan-error-note">${escapeHtml(noteText)}</div>` : '';
+
   return Swal.fire({
     icon: 'error',
     title: 'เกิดข้อผิดพลาด',
-    html: `<div class="scan-error-text">${escapeHtml(full)}</div>${detail}`,
+    html: `<div class="scan-error-text">${escapeHtml(full)}</div>${noteHtml}${detail}`,
     confirmButtonText: 'ตกลง'
   });
 }

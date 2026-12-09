@@ -123,7 +123,17 @@ func ReopenLicenseManually(c *gin.Context) {
 	CreateAuditLog("LICENSE_OVERVIEW", 0, "manual_reopen",
 		licenseType+" "+licenseNo+" — ยกเลิกการปิดใบ", userID, userName)
 
-	c.JSON(200, gin.H{"message": "เปิดใบอนุญาตกลับมาแล้ว"})
+	c.JSON(200, gin.H{"message": "ยกเลิกปิดใบอนุญาต"})
+}
+
+// ListManualCloses: GET /license-overview/close
+//
+// แท็บใบอนุญาตนำออกอ่านข้อมูลใบจาก API ของตัวเอง ไม่ได้ผ่านหน้า Overview
+// จึงไม่รู้ว่าใบไหนถูกกดปิดไปแล้ว endpoint นี้ส่งรายการที่ถูกปิดไปให้จับคู่เอง
+func ListManualCloses(c *gin.Context) {
+	var rows []models.LicenseManualClose
+	config.DB.Order("closed_at desc").Find(&rows)
+	c.JSON(200, gin.H{"rows": rows, "count": len(rows)})
 }
 
 // loadManualCloses: อ่านรายการที่ถูกกดปิดทั้งหมดมาเป็น map สำหรับหน้า Overview

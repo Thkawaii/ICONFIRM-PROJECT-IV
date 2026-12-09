@@ -491,6 +491,19 @@ type baseLicense struct {
 	FileName    string
 	UploadDate  *time.Time
 
+	// TouchedAt = ใบนี้ถูกบันทึกหรือแก้ครั้งล่าสุดเมื่อไหร่
+	//
+	// รวมทุกทางที่ข้อมูลของใบเปลี่ยนได้: แถวทะเบียนเครื่อง แถวในชีตต่ออายุ
+	// และการตัด/คืนสต็อก IT Controller ซึ่งไปลดยอดคงเหลือของใบนำออก
+	// หน้า LOG เรียงด้วยค่านี้ ใบที่เพิ่งมีความเคลื่อนไหวจึงอยู่หน้าแรกเสมอ
+	TouchedAt *time.Time
+
+	// InvoiceNo = เลขอินวอยซ์นำเข้าของใบนี้ มาจากทะเบียนเครื่อง
+	//
+	// ไฟล์กรอกช่องนี้เฉพาะแถวแรกของล็อตเป็นปกติ จึงหยิบค่าแรกที่เจอ
+	// ทั้งใบใช้อินวอยซ์เดียวกันอยู่แล้ว
+	InvoiceNo string
+
 	// ---- ข้อมูลจากตารางทะเบียนใบอนุญาต (ชีต "ต่ออายุ") ----
 	// GroupNo = คอลัมน์ NO. เช่น "Completed 01" หรือ "117"
 	// คำว่า Completed ในช่องนี้คือสัญญาณว่ากลุ่มใบอนุญาตนั้นปิดงานแล้ว
@@ -685,6 +698,29 @@ func ledgerRowExpired(r models.LicenseRenewal, now time.Time) bool {
 	return r.ExpireDate.Truncate(24 * time.Hour).Before(now.Truncate(24 * time.Hour))
 }
 
+// touchedAt: เก็บเวลาที่ใหม่ที่สุดไว้ที่ใบนั้น
+//
+// เอาค่าที่ใหม่ที่สุดจากทุกค่าที่ส่งมา ไม่ใช่ค่าแรกที่ไม่ว่าง
+//
+// ทั้ง updated_at และ upload_date คือ "ครั้งล่าสุดที่มีอะไรเกิดขึ้นกับแถวนี้" คนละทางกัน
+// และแต่ละทางก็ไม่ได้ขยับพร้อมกันเสมอ แถวเก่าที่บันทึกไว้ก่อนมีคอลัมน์ updated_at
+// จะมีแต่ upload_date ส่วนแถวที่แก้ในระบบจะขยับแต่ updated_at
+// ถ้าเลือกค่าแรกที่ไม่ว่าง แถวที่เคยถูกแก้มานานแล้วแต่เพิ่งอัปไฟล์ทับ จะใช้เวลาเก่าแทน
+func touchedAt(b *baseLicense, times ...time.Time) {
+	if b == nil {
+		return
+	}
+	for _, t := range times {
+		if t.IsZero() {
+			continue
+		}
+		if b.TouchedAt == nil || t.After(*b.TouchedAt) {
+			v := t
+			b.TouchedAt = &v
+		}
+	}
+}
+
 // collectBaseLicenses: รวบรวมเลขใบอนุญาตทั้งหมดที่มีในระบบ แยกตามประเภท
 // key = type|normalized license no
 func collectBaseLicenses() map[string]*baseLicense {
@@ -737,10 +773,14 @@ func collectBaseLicenses() map[string]*baseLicense {
 		if b.FileName == "" {
 			b.FileName = imports[i].FileName
 		}
+		if b.InvoiceNo == "" {
+			b.InvoiceNo = strings.TrimSpace(imports[i].InvoiceNo)
+		}
 		if !imports[i].UploadDate.IsZero() && (b.UploadDate == nil || imports[i].UploadDate.After(*b.UploadDate)) {
 			t := imports[i].UploadDate
 			b.UploadDate = &t
 		}
+		touchedAt(b, imports[i].UpdatedAt, imports[i].UploadDate)
 	}
 
 	// --- Export License ---
@@ -774,10 +814,14 @@ func collectBaseLicenses() map[string]*baseLicense {
 		if b.FileName == "" {
 			b.FileName = imports[i].FileName
 		}
+		if b.InvoiceNo == "" {
+			b.InvoiceNo = strings.TrimSpace(imports[i].InvoiceNo)
+		}
 		if !imports[i].UploadDate.IsZero() && (b.UploadDate == nil || imports[i].UploadDate.After(*b.UploadDate)) {
 			t := imports[i].UploadDate
 			b.UploadDate = &t
 		}
+		touchedAt(b, imports[i].UpdatedAt, imports[i].UploadDate)
 	}
 
 	// --- ทะเบียนใบอนุญาต (ชีตต่ออายุ) — เติมใบที่ยังไม่มีในสองไฟล์ข้างบน ---
@@ -862,6 +906,10 @@ func collectBaseLicenses() map[string]*baseLicense {
 
 	for i := range ledger {
 		if b := touch(models.LicenseTypeImport, ledger[i].ImportLicenseNo); b != nil {
+			// แถวในชีตต่ออายุขยับ = ใบนำเข้าใบนั้นมีความเคลื่อนไหว
+			// การตัด/คืนสต็อก IT Controller ไปแก้ remain ของแถวนี้ updated_at จึงขยับตาม
+			// ใบนำเข้าที่เพิ่งถูกตัดสต็อกจึงเด้งขึ้นหน้าแรกโดยไม่ต้องตามอ่านตารางประวัติแยก
+			touchedAt(b, ledger[i].UpdatedAt, ledger[i].UploadDate)
 			// ประเทศของใบนำเข้ามาจากทุกสายที่แบ่งไว้ ไม่ใช่สายแรกที่เจอ
 			b.addCountry(ledger[i].Country)
 			// ไม่เอา IT CONTROLLER MODEL (เป็น P/N ของ IT controller) มาเป็น "รุ่น" ของใบนำเข้า
@@ -915,6 +963,7 @@ func collectBaseLicenses() map[string]*baseLicense {
 			}
 		}
 		if b := touch(models.LicenseTypeExport, ledger[i].ExportLicenseNo); b != nil {
+			touchedAt(b, ledger[i].UpdatedAt, ledger[i].UploadDate)
 			if b.IssueDate == nil {
 				b.IssueDate = ledger[i].IssueDate
 			}
@@ -948,6 +997,28 @@ func collectBaseLicenses() map[string]*baseLicense {
 			b.HasRemain = ledger[i].HasRemain
 			b.ImportNo = ledger[i].ImportLicenseNo
 		}
+	}
+
+	// --- การตัดสต็อก IT Controller ---
+	//
+	// ตัดสต็อกไปแก้ remain ของแถวในชีตต่ออายุ ซึ่งขยับ updated_at ให้อยู่แล้ว
+	// แต่บันทึกการตัดเก็บเวลาจริงของครั้งนั้นไว้ด้วย จึงอ่านมาทบอีกชั้น
+	// เผื่อแถวต้นทางถูกแก้ด้วยเหตุอื่นทีหลังจนเวลาของการตัดหายไป
+	//
+	// ใช้เฉพาะกับใบที่มีอยู่แล้วเท่านั้น ไม่สร้างใบใหม่จากประวัติ
+	// ไม่งั้นใบที่ถูกลบทิ้งไปแล้วจะโผล่กลับมาในตารางเพราะยังมีประวัติค้างอยู่
+	existing := func(t, no string) *baseLicense {
+		no = strings.TrimSpace(no)
+		if no == "" {
+			return nil
+		}
+		return out[t+"|"+NormalizeCodeValue(no)]
+	}
+	var deductions []models.ITControllerDeduction
+	config.DB.Find(&deductions)
+	for i := range deductions {
+		touchedAt(existing(models.LicenseTypeImport, deductions[i].ImportLicenseNo), deductions[i].CreatedAt)
+		touchedAt(existing(models.LicenseTypeExport, deductions[i].ExportLicenseNo), deductions[i].CreatedAt)
 	}
 
 	// ใบนำเข้าปิดงานก็ต่อเมื่อทุกสายในขั้นสุดท้ายปิดครบ
@@ -1001,6 +1072,9 @@ type LicenseOverviewRow struct {
 
 	// ImportLicenseNo = ใบนำเข้าที่ใบนี้สังกัด (ใบนำเข้าเองก็คือเลขตัวเอง)
 	ImportLicenseNo string `json:"importLicenseNo,omitempty"`
+
+	// InvoiceNo = เลขอินวอยซ์นำเข้าของใบนี้ (จากทะเบียนเครื่อง)
+	InvoiceNo string `json:"invoiceNo,omitempty"`
 
 	// IssuedCount = จำนวนเครื่องที่ WH สแกนจ่ายออกจริง ภายใต้ใบนำเข้าใบนี้
 	IssuedCount int `json:"issuedCount"`
@@ -1064,6 +1138,12 @@ type LicenseOverviewRow struct {
 
 	FileName   string     `json:"fileName"`
 	UploadDate *time.Time `json:"uploadDate"`
+
+	// UpdatedAt = บันทึกหรือแก้ครั้งล่าสุดของใบนี้
+	//
+	// รวมทุกทางที่ข้อมูลเปลี่ยนได้ — แก้ทะเบียนเครื่อง แก้ชีตต่ออายุ ตัดหรือคืนสต็อก
+	// หน้า LOG เรียงด้วยค่านี้ ใบที่เพิ่งมีความเคลื่อนไหวจึงอยู่หน้าแรกเสมอ
+	UpdatedAt *time.Time `json:"updatedAt"`
 }
 
 // licenseStatusOf: สถานะของใบปัจจุบัน — ใช้ตรรกะเดิมของระบบ
@@ -1221,6 +1301,7 @@ func buildLicenseOverview() []LicenseOverviewRow {
 			row.CompletedItems = b.Completed
 			row.FileName = b.FileName
 			row.UploadDate = b.UploadDate
+			row.UpdatedAt = b.TouchedAt
 			row.GroupNo = b.GroupNo
 			row.HasLedger = b.HasLedger
 			row.Quota = b.Quota
@@ -1234,6 +1315,7 @@ func buildLicenseOverview() []LicenseOverviewRow {
 			// มีทะเบียนแต่ไม่มีตัวเลข — ยังตัดสินอะไรไม่ได้จนกว่าจะมีคนไปกรอก
 			row.RemainMissing = !b.HasRemain
 			row.ImportLicenseNo = b.ImportNo
+			row.InvoiceNo = b.InvoiceNo
 			// REMAIN ติดลบ = ตัวเลขผิด ต้องให้คนไปแก้ทะเบียนก่อน
 			row.RemainInvalid = b.HasRemain && b.Remain < 0
 			// ใบนำออกใต้ใบนำเข้านี้หมดอายุครบทุกสายแล้วหรือยัง
@@ -1411,6 +1493,18 @@ func buildLicenseOverview() []LicenseOverviewRow {
 		return rank[r.Status]
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		// เพิ่งบันทึกหรือเพิ่งแก้ ขึ้นหน้าแรกเสมอ ใหม่ไปเก่า
+		//
+		// คนที่เพิ่งกดบันทึกหรือเพิ่งตัดสต็อกจะได้เห็นผลทันที ไม่ต้องไล่หาข้ามหน้า
+		// เทียบเป็นนาที ไม่ใช่เป็นมิลลิวินาที เพราะแถวที่มาจากไฟล์อัปเดียวกัน
+		// ต่างกันเสี้ยววินาทีตามลำดับที่เขียนลงฐานข้อมูล ถ้าเทียบละเอียดกว่านี้
+		// ลำดับความเร่งด่วนด้านล่างจะถูกสลับเป็นลำดับแถวในไฟล์ไปทั้งตาราง
+		ti, tj := touchMinute(out[i].UpdatedAt), touchMinute(out[j].UpdatedAt)
+		if ti != tj {
+			return ti > tj
+		}
+
+		// แตะพร้อมกัน (เช่นมาจากไฟล์อัปเดียวกัน) ค่อยเรียงตามความเร่งด่วน
 		ri, rj := rankOf(out[i]), rankOf(out[j])
 		if ri != rj {
 			return ri < rj
@@ -1428,6 +1522,14 @@ func buildLicenseOverview() []LicenseOverviewRow {
 		return out[i].CurrentLicenseNo < out[j].CurrentLicenseNo
 	})
 	return out
+}
+
+// touchMinute: เวลาที่แตะแถว ปัดลงเป็นนาที — 0 เมื่อไม่เคยมีเวลาบันทึกไว้
+func touchMinute(t *time.Time) int64 {
+	if t == nil || t.IsZero() {
+		return 0
+	}
+	return t.Unix() / 60
 }
 
 // LicenseOverviewSummary = ตัวเลขบนหัวหน้า License Overview

@@ -17,11 +17,19 @@ func GetMFGAssemblies(c *gin.Context) {
 
 	resolver := newMFGPlanResolver()
 
+	// ประเทศปลายทางตามแผนผลิตล่าสุด — ใช้กับทุกแถว ไม่ว่าจะมาจากขั้นตอนไหน
+	// โหลดตารางแผนครั้งเดียวต่อคำขอ ไม่ใช่ต่อแถว (ดู license_trace_plan_country.go)
+	planCountry := newPlanCountryLookup()
+
 	// Planning MFG: ใช้เติม Spec code / IT device ให้รายการของขั้นตอนใหม่ (โหลดครั้งเดียว)
 	var specSheet map[string]map[string]string
+	// ทะเบียนใบอนุญาต + ชีตต่ออายุ + แผนผลิต — ใช้หาใบนำออก "รอบล่าสุด" ของแต่ละกล่อง IT
+	// โหลดครั้งเดียวต่อคำขอ ไม่ใช่ต่อแถว (ดู license_chain_index.go)
+	var licChain *licenseChainIndex
 	for i := range rows {
 		if rows[i].FlowVersion == FlowVersionV2 {
 			specSheet = flowSpecSheetIndex()
+			licChain = newLicenseChainIndexWith(planCountry)
 			break
 		}
 	}
@@ -42,11 +50,21 @@ func GetMFGAssemblies(c *gin.Context) {
 			//
 			// ไม่เก็บลงตาราง mfg_assemblies เพราะถ้าภายหลังมีการต่ออายุใบนำออก
 			// ค่าที่เก็บไว้จะกลายเป็นใบเก่าทันที อ่านสดจากทะเบียนทุกครั้งจึงตรงกว่า
-			if lic := licenseItemBySerial(rows[i].SerialNo); lic != nil {
-				rows[i].ImportLicenseNo = strings.TrimSpace(lic.LicenseNo)
-				rows[i].ExportLicenseNo = strings.TrimSpace(lic.ExportLicenseNo)
-				if rows[i].Country == "" {
-					rows[i].Country = strings.TrimSpace(lic.ExportCountry)
+			//
+			// Export# คือใบ "รอบล่าสุดที่ต่ออายุ" ของกล่อง IT ตัวนั้น ไม่ใช่เลขที่บัญชี
+			// แสดงหมายเลขเครื่องกรอกไว้ตอนยื่นเอกสาร — เลขนั้นไม่ขยับตามการต่ออายุ
+			// ใบนำออกอายุสั้นกว่าใบนำเข้ามาก ใบนำเข้าใบเดียวจึงมีใบนำออกต่อกันหลายรอบ
+			// ถ้าโชว์เลขรอบแรก QA จะเห็นใบที่หมดอายุไปแล้ว (ดู license_chain_index.go)
+			if licChain != nil {
+				lic := licChain.resolve(rows[i].SerialNo, rows[i].MachineNo)
+				if lic.Found {
+					rows[i].ImportLicenseNo = lic.ImportLicenseNo
+					rows[i].ExportLicenseNo = lic.ExportLicenseNo
+					// ประเทศจากทะเบียนใบอนุญาต ใช้เป็นตัวสำรองเมื่อแถวนี้ไม่ได้บันทึกไว้
+					// ส่วนการทับด้วยประเทศตามแผนล่าสุด ทำรวมทีเดียวท้ายฟังก์ชัน
+					if rows[i].Country == "" {
+						rows[i].Country = strings.TrimSpace(lic.Country)
+					}
 				}
 			}
 			rows[i].PlanComponent = rows[i].Component
@@ -108,6 +126,43 @@ func GetMFGAssemblies(c *gin.Context) {
 			rows[i].Status,
 			mfgStatusFor(plan.Component, duplicate, plan.State, rows[i].WHMatched),
 		)
+	}
+
+	// ---------------------------------------------------------------------
+	// ประเทศปลายทาง: แผนผลิตล่าสุดชนะค่าที่บันทึกไว้ตอนประกอบ
+	//
+	// เครื่องเปลี่ยนประเทศระหว่างทางได้ (spec change) — แผน PCP รอบแรกลง Indonesia
+	// รอบหลังแก้เป็น Malaysia แล้วอัปไฟล์ทับ ส่วนค่าที่บันทึกไว้ในแถวนี้คือภาพ
+	// ณ วันที่ประกอบ จึงค้างอยู่ที่ Indonesia ตลอด
+	//
+	// กล่อง "รายละเอียดการประกอบ" (ช่องลูกค้า) และตาราง QA (คอลัมน์ Country#
+	// รวมถึงไฟล์ Excel และ PDF Check Sheet ที่สร้างจากแถวชุดเดียวกัน) จึงตอบประเทศเก่า
+	//
+	// ทำเป็นรอบสองแยกจากลูปหลัก เพื่อให้มีผลกับทุกแถวเท่ากัน รวมถึงแถวที่ลูปหลัก
+	// ข้ามไปก่อน (รายการที่เลิกใช้ / ซ้ำ) ซึ่งยังโผล่ในตารางอยู่
+	//
+	// แก้เฉพาะค่าที่ส่งออกไปแสดงผล ไม่ได้เขียนกลับลงฐานข้อมูล — ฟังก์ชันนี้ไม่มีคำสั่ง
+	// บันทึกสักบรรทัด และไม่แตะกติกาหน้างาน: ด่านเทียบประเทศตอน WH สแกน
+	// (checkCountryAgainstLicense) อ่านประเทศจากแผนกับจากบัญชีแสดงหมายเลขเครื่องโดยตรง
+	// ไม่ได้อ่านคอลัมน์นี้
+	// ---------------------------------------------------------------------
+	for i := range rows {
+		latest := planCountry.of(rows[i].MachineNo)
+		if latest == "" {
+			continue
+		}
+		// ต่างกันจริงถึงทับ และบอกให้เห็นว่าเปลี่ยนมาจากอะไร
+		// ไม่ใช่เปลี่ยนค่าเงียบ ๆ แล้วให้คนสงสัยเอง
+		if label := specChangeLabel(rows[i].Country, latest); label != "" {
+			rows[i].LicenseSpecChange = label
+			rows[i].Country = latest
+			continue
+		}
+		// ประเทศเดียวกัน — ไม่ทับ เพื่อไม่ให้ตัวพิมพ์บนจอเปลี่ยนไปมาโดยไม่มีเหตุ
+		// ("Indonesia" ที่บันทึกไว้ ไม่ควรกลายเป็น "INDONESIA" เพราะไฟล์แผนเขียนตัวใหญ่)
+		if strings.TrimSpace(rows[i].Country) == "" {
+			rows[i].Country = latest
+		}
 	}
 
 	c.JSON(200, rows)

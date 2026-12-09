@@ -587,7 +587,10 @@
 
 .wh-table thead th {
   background: #f8fafc;
-  color: #64748b;
+  /* เคยเป็น #64748b แต่สีเทานั้นคอนทราสต์ไม่พอกับพื้นอ่อน (ดูคอมเมนต์ใน Warehouse.css)
+     ใช้สีเดียวกับตัวหนังสือหลักแทน ไม่งั้นกฎนี้จะไปชนะกฎที่แก้ไว้แล้วใน Warehouse.css
+     เพราะไฟล์นี้ถูก import ทีหลัง */
+  color: var(--text-primary, #101828);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;

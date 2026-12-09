@@ -865,7 +865,15 @@ export default function MFGAssemblyPage() {
                 </div>
                 <div className="wh-detail-item">
                   <span className="wh-detail-label">ลูกค้า</span>
-                  <span className="wh-detail-value">{detailRow.Country || DASH}</span>
+                  {/* ประเทศเดินตามแผนผลิตล่าสุด ไม่ใช่ค่าที่บันทึกไว้ตอนประกอบ
+                      เครื่องที่ถูก spec change ติดป้ายไว้ให้เห็น ไม่ใช่เปลี่ยนค่าเงียบ ๆ
+                      แล้วให้คนที่เปิดไฟล์แผนเทียบอยู่สงสัยว่าทำไมไม่ตรง */}
+                  <span className="wh-detail-value">
+                    {detailRow.LicenseSpecChange ? <span className="qa-spec-change" title={detailRow.LicenseSpecChange}>
+                        {detailRow.Country || DASH}
+                        <span className="qa-spec-change-tag">SPEC CHANGE</span>
+                      </span> : detailRow.Country || DASH}
+                  </span>
                 </div>
               </div>
             </div>

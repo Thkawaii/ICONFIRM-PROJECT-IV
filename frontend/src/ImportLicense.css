@@ -9,7 +9,7 @@
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 100;
   white-space: nowrap;
 }
 
@@ -107,7 +107,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .pc-photo-edit {
@@ -346,7 +346,7 @@
   display: block;
   margin-bottom: 10px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 100;
   color: #0f8580;
   letter-spacing: 0.2px;
 }
@@ -366,14 +366,14 @@
 
 .il-detail-label {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 100;
   color: #64748b;
   letter-spacing: 0.2px;
 }
 
 .il-detail-value {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 100;
   color: #0f172a;
   word-break: break-word;
 }
@@ -394,7 +394,7 @@
 
 .il-detail-section-head {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 100;
   color: var(--color-brand-700, #0f8580);
   margin-bottom: 10px;
   padding-bottom: 6px;
@@ -410,7 +410,7 @@
 
 .il-detail-days {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 100;
   color: #64748b;
 }
 
@@ -685,7 +685,7 @@
 }
 .il-lot-filter-label {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 100;
   color: #475467;
 }
 .il-lot-filter-select {
@@ -1037,6 +1037,7 @@
 }
 .lab-item-license {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text-primary);
@@ -1635,7 +1636,7 @@
 
 .il-complete-date {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 100;
   color: #15803d;
 }
 
@@ -1693,7 +1694,7 @@
   border: 1px solid #a7f3d0;
   color: #047857;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 100;
   line-height: 1.2;
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
@@ -1844,7 +1845,7 @@
   align-items: center;
   gap: 7px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 100;
   color: #14532d;
 }
 
@@ -1870,7 +1871,7 @@
   border-radius: 10px;
   border: 1px solid transparent;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 100;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
@@ -1965,6 +1966,22 @@
 
 .wh-stats-row.il-stats-row-5 {
   grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+/* สามกล่อง: ใบอนุญาตนำเข้า · ใกล้หมดอายุ · หมดอายุแล้ว
+   แชร์สไตล์การ์ดกับแบบห้าช่อง ต่างแค่จำนวนคอลัมน์ */
+.wh-stats-row.il-stats-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wh-stats-row.il-stats-row-3 .dash-stat-card {
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .wh-stats-row.il-stats-row-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .wh-stats-row.il-stats-row-5 .dash-stat-card {
@@ -2142,12 +2159,12 @@
 
 .wh-so-active-bar.il-license-bar .wh-so-active-label {
   color: var(--color-brand-700, #0f8580);
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .wh-so-active-bar.il-license-bar .wh-so-active-name {
   color: #0f172a;
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .wh-so-active-bar.il-license-bar .wh-subtitle {
@@ -2159,7 +2176,7 @@
   background: var(--color-brand-500);
   color: var(--color-brand-ink);
   border: 1px solid transparent;
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .wh-so-active-bar.il-license-bar .il-renew-btn:hover {
@@ -2309,7 +2326,7 @@
   border: 1px solid #e2e8f0;
   color: #475569;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 100;
   line-height: 18px;
   vertical-align: 1px;
 }
@@ -2326,7 +2343,7 @@
   color: var(--color-brand-700, #0f8580);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 100;
   line-height: 1.3;
   cursor: pointer;
   white-space: nowrap;
@@ -2369,7 +2386,7 @@
 .il-ref-list-label {
   padding-top: 3px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 100;
   color: #334155;
   white-space: nowrap;
 }
@@ -2377,7 +2394,7 @@
 .il-ref-list-count {
   margin-left: 4px;
   color: #94a3b8;
-  font-weight: 500;
+  font-weight: 100;
 }
 
 .il-ref-chips {
@@ -2418,7 +2435,7 @@
   border: 1px solid #86efac;
   color: #166534;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 100;
   line-height: 18px;
   vertical-align: 1px;
 }
@@ -2439,7 +2456,7 @@
   background: #dcfce7;
   color: #15803d;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 100;
   white-space: nowrap;
 }
 
@@ -2475,7 +2492,7 @@
 
 .il-lcs-row.sf-option-selected .il-lcs-label {
   color: #00857f;
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .il-lcs-label {
@@ -2507,7 +2524,7 @@
   color: #dc2626;
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 100;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -2544,7 +2561,7 @@
   min-width: 2.2rem;
   justify-content: center;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .il-round-badge.il-round-old {
@@ -2554,7 +2571,7 @@
 .il-round-old-tag {
   margin-left: 0.25rem;
   font-size: 0.65rem;
-  font-weight: 500;
+  font-weight: 100;
   opacity: 0.85;
 }
 
@@ -2614,7 +2631,7 @@
 .il-renewal-row.il-renewal-current {
   outline: 2px solid rgba(37, 99, 235, 0.45);
   background: rgba(37, 99, 235, 0.08);
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .il-renewal-round {
@@ -2680,7 +2697,7 @@
   padding: 0 0.45rem;
   border-radius: 999px;
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 100;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: 0.01em;
@@ -2707,7 +2724,7 @@
 
 .il-round-chip-old-tag {
   font-size: 0.65rem;
-  font-weight: 600;
+  font-weight: 100;
   color: #94a3b8;
   line-height: 1;
 }
@@ -2716,7 +2733,7 @@
 .il-checklist-badge {
   padding: 0.25rem 0.6rem;
   border-radius: 999px;
-  font-weight: 600;
+  font-weight: 100;
 }
 
 .il-checklist-badge.il-checklist-done {
@@ -2915,7 +2932,7 @@
   align-items: center;
   gap: 7px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 100;
   color: var(--brand-800, #146a66);
 }
 
@@ -2996,22 +3013,134 @@
    ใบที่ไม่มีวันหมดอายุจะอยู่ท้ายตาราง ถ้าไม่มีตัวเลขบอกจะนึกว่าไม่มีในระบบ */
 
 
-/* ตัวกรองประเทศ — อยู่แถวเดียวกับตัวเลือกจำนวนรายการต่อหน้า */
-.lo-country-filter {
+/* ---- แถวกรองตาราง ----
+   ช่องค้นหายาวสุดอยู่ซ้าย ตามด้วยตัวกรองที่มีไอคอนกำกับ แล้วปิดท้ายด้วยปุ่มของหน้า
+   ทุกชิ้นสูงเท่ากัน ขอบและความมนชุดเดียวกับการ์ดอื่นในหน้า */
+
+.lo-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.lo-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 320px;
+  min-width: 240px;
+  height: 46px;
+  padding: 0 15px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border, #e2e8f0);
+  background: var(--card-bg, #fff);
+  transition: border-color .14s, box-shadow .14s;
+}
+
+.lo-search:focus-within {
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(6, 224, 212, 0.18);
+}
+
+.lo-search-icon {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.lo-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.lo-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* ตัวกรอง — ไอคอน + ป้าย + ค่าที่เลือก อยู่ในกรอบเดียวกัน
+   ตัว SelectField ข้างในถอดกรอบออก เหลือแค่ค่ากับลูกศร */
+.lo-filter-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  color: #3d5c5a;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border, #e2e8f0);
+  background: var(--card-bg, #fff);
 }
 
-.lo-country-filter-label {
-  font-weight: 600;
+.lo-filter-chip:focus-within {
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(6, 224, 212, 0.18);
+}
+
+.lo-filter-chip-icon {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.lo-filter-chip-label {
+  font-size: 13.5px;
+  color: var(--text-secondary, #5b6b82);
   white-space: nowrap;
 }
 
-.lo-country-filter-select {
-  min-width: 190px;
+.lo-filter-chip .sf {
+  width: auto;
+  min-width: 118px;
+}
+
+.lo-filter-chip .sf-trigger {
+  gap: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 100;
+  color: var(--text-primary);
+}
+
+.lo-filter-chip .sf-trigger:hover:not(:disabled) {
+  border: none;
+  color: var(--brand-700);
+}
+
+.lo-filter-chip .sf-list {
+  right: auto;
+  min-width: 100%;
+  width: max-content;
+  max-width: 320px;
+}
+
+/* ปุ่มท้ายแถว สูงและมนเท่ากับช่องค้นหากับตัวกรอง จะได้เป็นแถวเดียวกันจริง ๆ */
+.lo-toolbar .lo-head-actions .wh-modal-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--card-bg, #fff);
+  font-size: 13.5px;
+  font-weight: 100;
+}
+
+/* จำนวนรายการต่อหน้า ย้ายมาอยู่กับแถบแบ่งหน้าใต้ตาราง */
+.lo-page-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 /* ช่องจำนวนเครื่อง — ตัวเลขกับบรรทัดเสร็จสิ้นซ้อนกันเป็นสองบรรทัด */
@@ -3030,16 +3159,20 @@
   margin-top: 3px;
   font-size: 11.5px;
   color: var(--brand-700, #0f8580);
-  font-weight: 600;
+  font-weight: 100;
 }
 
 @media (max-width: 720px) {
-  .lo-country-filter {
-    width: 100%;
+  .lo-search {
+    flex: 1 1 100%;
   }
-  .lo-country-filter-select {
+
+  .lo-filter-chip {
     flex: 1 1 auto;
-    min-width: 0;
+  }
+
+  .lo-filter-chip .sf {
+    flex: 1 1 auto;
   }
 }
 
@@ -3135,7 +3268,7 @@
 
 .lo-clear-option-label {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 100;
   color: #1e293b;
 }
 
@@ -3171,7 +3304,7 @@
   background: #f1f5f9;
   color: #475569;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 100;
 }
 
 .lo-clear-option-active .lo-clear-option-count {
@@ -3190,7 +3323,7 @@
   color: #475569;
   font-family: inherit;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 100;
   vertical-align: middle;
 }
 
@@ -3215,7 +3348,7 @@
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 100;
   line-height: 1.6;
   vertical-align: middle;
 }
@@ -3257,7 +3390,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   align-items: center;
   gap: 7px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 100;
   color: var(--brand-800, #146a66);
 }
 
@@ -3307,7 +3440,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 }
 
 .lo-note-row .wh-cell-head {
-  font-weight: 700;
+  font-weight: 100;
   white-space: nowrap;
 }
 
@@ -3337,7 +3470,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 /* ชื่อประเทศแถวแรกของกลุ่มเน้นไว้ แถวถัดมาที่ซ้ำกันทำให้จางลง
    สายตาจะกวาดเห็นขอบเขตของแต่ละประเทศได้เองโดยไม่ต้องอ่านทุกบรรทัด */
 .lo-chain-country {
-  font-weight: 700;
+  font-weight: 100;
   color: #0f172a;
   white-space: nowrap;
 }
@@ -3361,7 +3494,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 
 .lo-issue-date-label {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 100;
   color: #92400e;
 }
 
@@ -3393,7 +3526,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 .lo-lead-over,
 .lo-lead-note.lo-lead-over {
   color: #b23b3b;
-  font-weight: 600;
+  font-weight: 100;
 }
 /* การแบ่งโควต้าตามประเทศในกล่องรายละเอียดใบอนุญาต
    เช่น TOTAL 60 แตกเป็น INDONESIA 50 / MALAYSIA 10 */
@@ -3418,7 +3551,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 .lo-current-country {
   flex: 0 0 86px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 100;
   color: #64748b;
 }
 
@@ -3428,7 +3561,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   display: block;
   margin-top: 2px;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 100;
   color: #94a3b8;
   line-height: 1.5;
 }
@@ -3452,7 +3585,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 
 .lo-branch-country {
   flex: 0 0 120px;
-  font-weight: 600;
+  font-weight: 100;
   color: #0f172a;
 }
 
@@ -3692,7 +3825,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 
 .lo-manual-close-label {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 100;
   color: #8a5212;
 }
 
@@ -3754,7 +3887,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 .lo-close-modal-title {
   margin: 0 0 10px;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 100;
   color: var(--text, #16191d);
 }
 
@@ -3776,7 +3909,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   display: block;
   margin-bottom: 5px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 100;
   color: var(--text-muted, #5b6472);
 }
 
@@ -3806,7 +3939,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 .lo-close-modal-title {
   margin: 0 0 16px;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 100;
   letter-spacing: -0.01em;
   color: var(--text, #16191d);
 }
@@ -3827,7 +3960,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 15.5px;
-  font-weight: 700;
+  font-weight: 100;
   letter-spacing: 0.01em;
   color: var(--text, #16191d);
 }
@@ -3839,14 +3972,14 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 
 .lo-close-modal-remain strong {
   color: #b45309;
-  font-weight: 700;
+  font-weight: 100;
 }
 
 .lo-close-modal-label {
   display: block;
   margin-bottom: 6px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 100;
   color: var(--text, #16191d);
 }
 
@@ -3896,248 +4029,191 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 }
 
 
-/* การ์ดผลการค้นหา (S/N และเลขใบอนุญาต)
+/* ผลการตรวจสอบข้อมูล — บรรทัดเดียว
    ---------------------------------------------------------------------------
-   ขอบสีรอบทั้งใบ ไม่ใช่แค่ขีดซ้าย — การ์ดนี้เป็นคำตอบของคำถามที่คนเพิ่งพิมพ์ไป
-   ควรแยกตัวออกจากหน้าให้ชัด ขีดซ้ายอย่างเดียวดูเหมือนข้อความเตือนที่แทรกมา
-   สีผูกกับวันคงเหลือ เพราะคนที่ค้นกำลังถามว่า "ใบยังใช้ได้อยู่ไหม" */
-.lo-trace {
-  margin: 0 0 16px;
-  padding: 18px 20px;
-  border: 1.5px solid #cbd5e1;
-  border-radius: 14px;
-  background: #fff;
+   ของเดิมเป็นการ์ดใหญ่ กางทุกอย่างที่รู้เกี่ยวกับใบนั้น สิบกว่าช่อง
+   แต่คนที่พิมพ์เลขลงไปถามอยู่คำถามเดียว จึงเหลือเฉพาะช่องที่ตอบคำถามนั้น
+   เรียงในแถวเดียว อ่านจบในสายตาเดียว
+
+   ซ้ายสุดคือเลขที่พิมพ์ค้น คั่นด้วยเส้นตั้ง แล้วตามด้วยช่องข้อมูล
+   ขีดซ้ายสีหลักบอกว่านี่คือคำตอบของสิ่งที่เพิ่งพิมพ์ไป ไม่ใช่เนื้อหาประจำหน้า */
+
+/* ผลลัพธ์อยู่ในกล่อง ตรวจสอบข้อมูล ใบเดียวกับช่องค้น คั่นด้วยเส้นบน
+   พื้นเทาอ่อนเพื่อให้แยกจากพื้นขาวของกล่อง โดยไม่ต้องตีกรอบซ้อนกรอบ */
+.lo-lookup-result {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--card-border, #e2e8f0);
 }
 
-.lo-trace-ok {
-  border-color: #7fd1c4;
-  background: linear-gradient(#f3fbfa, #fff 70px);
-}
-
-.lo-trace-warn {
-  border-color: #e8bd80;
-  background: linear-gradient(#fffaf2, #fff 70px);
-}
-
-.lo-trace-bad {
-  border-color: #eda3a3;
-  background: linear-gradient(#fdf4f4, #fff 70px);
-}
-
-.lo-trace-muted {
-  border-color: #cbd5e1;
-  background: linear-gradient(#f8fafc, #fff 70px);
-}
-
-.lo-trace-head {
+.lo-line {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: stretch;
+  gap: 20px;
   flex-wrap: wrap;
-  padding-bottom: 14px;
-  margin-bottom: 15px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
-}
-
-.lo-trace-label {
-  display: block;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--text-muted, #8a929c);
-  margin-bottom: 3px;
-}
-
-.lo-trace-sn {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--text, #16191d);
-}
-
-/* จำนวนวันคงเหลือคือตัวเลขที่คนมองหาก่อนอย่างอื่น ให้อยู่มุมขวาและมีพื้นของตัวเอง */
-.lo-trace-days {
-  text-align: right;
-  line-height: 1.35;
-  padding: 4px 13px;
+  padding: 14px 18px;
+  border-left: 3px solid var(--brand-500);
   border-radius: 10px;
+  background: #f8fafc;
 }
 
-.lo-trace-ok .lo-trace-days { background: #e6f5f2; }
-.lo-trace-warn .lo-trace-days { background: #fdf0dd; }
-.lo-trace-bad .lo-trace-days { background: #fbe9e9; }
-.lo-trace-muted .lo-trace-days { background: #f1f5f9; }
-
-.lo-trace-days-value {
-  display: block;
-  font-size: 17px;
-  font-weight: 700;
+.lo-line-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding-right: 20px;
+  border-right: 1px solid #dde4ec;
 }
 
-.lo-trace-ok .lo-trace-days-value { color: #0f8580; }
-.lo-trace-warn .lo-trace-days-value { color: #a55f10; }
-.lo-trace-bad .lo-trace-days-value { color: #b32020; }
-.lo-trace-muted .lo-trace-days-value { color: #5b6472; }
-
-.lo-trace-days-status {
-  display: block;
-  font-size: 12px;
-  color: var(--text-muted, #5b6472);
-}
-
-.lo-trace-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-  gap: 14px 22px;
-  margin: 0;
-}
-
-.lo-trace-cell dt {
+/* ช่องแรกใช้ฟอนต์และระยะห่างเดียวกับช่องอื่นทั้งหมดในบรรทัด (เท่ากับ
+   .lo-line-field dt ทุกค่า) ของเดิมใส่ตัวพิมพ์ใหญ่กับ letter-spacing
+   เพิ่มมาทำให้ดูใหญ่กว่าเพื่อนทั้งที่ font-size เท่ากัน */
+.lo-line-kind {
   font-size: 11.5px;
-  color: var(--text-muted, #8a929c);
-  margin-bottom: 2px;
+  line-height: 18px;
+  font-weight: 100;
+  color: var(--text-muted, #8f9aad);
+  white-space: nowrap;
 }
 
-.lo-trace-cell dd {
+/* ช่องแรกใช้ขนาดและฟอนต์เดียวกับช่องอื่นในบรรทัด (เท่ากับ .lo-line-field dd
+   ทุกค่า) ของเดิมใส่ font-mono, tabular-nums และ letter-spacing เพิ่มมา
+   ทำให้ดูใหญ่กว่าเพื่อนทั้งที่เป็นข้อมูลระดับเดียวกัน แค่เป็นเลขที่พิมพ์ค้นเท่านั้น */
+.lo-line-code {
+  font-size: 13.5px;
+  line-height: 22px;
+  font-weight: 100;
+  color: var(--text-primary, #101828);
+}
+
+/* ช่องข้อมูลคั่นด้วยเส้นตั้งบาง ๆ แทนการเว้นช่องว่างอย่างเดียว
+   เว้นวรรคเฉย ๆ พอค่ายาวไม่เท่ากัน ตาจะจับไม่ได้ว่าค่าไหนคู่กับป้ายไหน */
+.lo-line-fields {
+  display: flex;
+  align-items: center;
+  row-gap: 14px;
+  flex-wrap: wrap;
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text, #16191d);
-  word-break: break-word;
+  min-width: 0;
 }
 
-/* ตารางสายประเทศ — ใบนำเข้าใบเดียวแบ่งโควต้าหลายประเทศได้
-   แต่ละสายมีเลขใบนำออกและวันหมดอายุของตัวเอง รวมเป็นบรรทัดเดียวแล้วอ่านไม่ออก */
-.lo-trace-branches {
-  margin-top: 16px;
-  border: 1px solid rgba(0, 0, 0, 0.09);
-  border-radius: 10px;
-  overflow: hidden;
-  background: #fff;
+.lo-line-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 20px;
+  min-width: 0;
 }
 
-.lo-trace-branch {
-  display: grid;
-  grid-template-columns: minmax(92px, 1fr) minmax(128px, 1.2fr) minmax(96px, 1fr) minmax(96px, 1fr) 62px 68px;
+.lo-line-field:first-child {
+  padding-left: 0;
+}
+
+.lo-line-field + .lo-line-field {
+  border-left: 1px solid #dde4ec;
+}
+
+.lo-line-none {
+  color: var(--text-muted, #8f9aad);
+  font-weight: 100;
+}
+
+/* ล็อกความสูงบรรทัดไว้ ไม่งั้นป้ายภาษาไทยที่มีสระบนกับป้ายอังกฤษสูงไม่เท่ากัน
+   แล้วค่าของแต่ละช่องจะเหลื่อมกันทั้งแถว */
+.lo-line-field dt {
+  font-size: 11.5px;
+  font-weight: 100;
+  line-height: 18px;
+  color: var(--text-muted, #8f9aad);
+  white-space: nowrap;
+}
+
+.lo-line-field dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 100;
+  line-height: 22px;
+  color: var(--text-primary, #101828);
+}
+
+/* ใบนำเข้าใบเดียวมีใบนำออกได้หลายประเทศ ติดชื่อประเทศไว้กับเลขทุกตัว
+   เขียนเรียงกันเฉย ๆ คนจะหยิบเลขของอีกประเทศไปใช้โดยไม่รู้ตัว */
+.lo-line-multi {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
-  align-items: center;
-  padding: 9px 14px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-  font-size: 13px;
-}
-
-.lo-trace-branch:last-child { border-bottom: none; }
-
-.lo-trace-branch-head {
-  background: #f4f6f8;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-muted, #5b6472);
-}
-
-.lo-trace-branch-country { font-weight: 600; }
-
-.lo-trace-branch-no {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.lo-trace-branch-num {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-/* สายที่หมดอายุไปแล้วต้องเตะตา เพราะนั่นคือสายที่ต้องรีบต่อ */
-.lo-trace-branch-late {
-  color: #b32020;
-  font-weight: 600;
-}
-
-/* กล่องเตือนตอนตัวเลขสองฝั่งไม่ตรงกัน
-   ---------------------------------------------------------------------------
-   ใช้แดง ไม่ใช่ส้ม เพราะนี่คือ "ข้อมูลขัดแย้งกันเอง" ซึ่งต้องมีคนไปแก้
-   ไม่ใช่แค่เรื่องที่ควรรู้ไว้ ส้มในระบบนี้ใช้กับเรื่องที่ยังทำงานต่อได้
-
-   ตัวใหญ่ขึ้นจาก 12.5 เป็น 13.5 และมีขีดหนาด้านซ้าย
-   เพราะของเดิมเป็นแถบจางยาวเต็มความกว้าง ตากวาดผ่านไปโดยไม่ทันสังเกต */
-.lo-trace-conflict {
-  margin-top: 15px;
-  padding: 12px 14px;
-  border: 1px solid #f0c2c2;
-  border-left: 4px solid #d64545;
-  border-radius: 0 9px 9px 0;
-  background: #fdf3f3;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: #9b1c1c;
-  font-weight: 500;
-}
-
-/* ตัวเลขในกล่องเตือนให้เด่นกว่าคำอธิบาย เพราะเป็นสิ่งที่คนต้องเอาไปเทียบ */
-.lo-trace-conflict strong {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-/* ใบนำเข้าที่ใบนำออกใบนี้มาจาก — อยู่บรรทัดเดียวกัน
-   ของเดิมคำนำหน้ากับเลขใบตัวเท่ากันและสีจางเท่ากัน เลขจึงกลืนไปกับข้อความ
-   ยังเป็นบรรทัดเดียว แต่ให้คำนำหน้าจางลงและเลขใบเด่นขึ้น
-   ตาจะวิ่งไปหาเลขก่อน ซึ่งเป็นสิ่งที่คนต้องการอ่านจริง ๆ */
-.lo-trace-parent {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   flex-wrap: wrap;
-  margin-top: 7px;
 }
 
-.lo-trace-parent-label {
-  font-size: 12px;
-  letter-spacing: 0.01em;
-  color: var(--text-muted, #8a929c);
-}
-
-.lo-trace-parent-no {
-  display: inline-block;
+.lo-line-multi-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--text, #16191d);
-  background: #eef2f7;
-  border-radius: 6px;
+}
+
+.lo-line-multi-item i {
   padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-50, #eafcfb);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 100;
+  color: var(--brand-700, #0f8580);
 }
 
-.lo-trace-empty {
-  border-color: #eda3a3;
-  background: #fdf4f4;
+/* ข้อความไม่พบอยู่บรรทัดเดียว ของเดิมเรียงลงล่างสามบรรทัด
+   ทั้งที่กล่องกว้างเต็มหน้าและข้อความสั้นกว่านั้นมาก */
+.lo-line-empty {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
   font-size: 13.5px;
-  color: var(--text, #16191d);
+  color: var(--text-secondary, #5b6b82);
+  border-left-color: var(--card-border, #e2e8f0);
 }
 
-.lo-trace-hint {
-  display: block;
-  margin-top: 5px;
+.lo-line-empty strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #101828);
+}
+
+.lo-line-hint {
   font-size: 12.5px;
-  color: var(--text-muted, #5b6472);
+  color: var(--text-muted, #8f9aad);
 }
 
-@media (max-width: 680px) {
-  .lo-trace-branch {
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 10px;
+/* บรรทัดบอกว่าประเทศที่แสดงมาจากแผนผลิตล่าสุด ไม่ใช่จากทะเบียนใบนำเข้า
+   (เครื่องที่ถูก spec change) ไม่ใช่ข้อผิดพลาด จึงไม่ใช้สีแดง */
+.lo-line-note {
+  margin: 6px 0 0;
+  padding: 7px 12px;
+  border-left: 3px solid #d4a72c;
+  border-radius: 0 7px 7px 0;
+  background: #fffbeb;
+  font-size: 12.5px;
+  color: #7a5c0b;
+}
+
+@media (max-width: 720px) {
+  .lo-line {
+    gap: 12px;
   }
-  .lo-trace-branch-head { display: none; }
-  .lo-trace-branch-num { text-align: left; }
+
+  .lo-line-head {
+    padding-right: 0;
+    border-right: none;
+    width: 100%;
+  }
+
+  .lo-line-field {
+    padding: 0 16px;
+  }
 }
 
 /* บรรทัดสรุปเหนือรายชื่อเครื่อง
@@ -4149,32 +4225,17 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   align-items: baseline;
   margin-bottom: 11px;
   font-size: 13px;
-  color: var(--text-muted, #5b6472);
+  color: var(--text, #16191d);
 }
 
 .lo-serial-stat b {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 100;
   color: var(--text, #16191d);
 }
 
 .lo-serial-issued b { color: #0f8580; }
 .lo-serial-pending b { color: #a55f10; }
-
-/* คำเตือนตอนยอดที่คนกรอกไม่ตรงกับจำนวนเครื่องที่ยังไม่จ่าย */
-/* เรื่องเดียวกับ .lo-trace-conflict แค่คนละที่ ใช้โทนเดียวกันให้คนอ่านรู้ว่าเรื่องเดียวกัน */
-.lo-serial-warn {
-  margin: 0 0 11px;
-  padding: 11px 13px;
-  border: 1px solid #f0c2c2;
-  border-left: 4px solid #d64545;
-  border-radius: 0 8px 8px 0;
-  background: #fdf3f3;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: #9b1c1c;
-  font-weight: 500;
-}
 
 /* รายชื่อเครื่องใต้ใบอนุญาต
    ---------------------------------------------------------------------------
@@ -4211,7 +4272,10 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 
 .lo-serial-row {
   display: grid;
-  grid-template-columns: 34px minmax(118px, 1fr) minmax(96px, 0.9fr) minmax(128px, 1fr);
+
+  /* # | หมายเลขเครื่อง | หมายเลขการผลิต | สถานะ
+     เลขการผลิตยาวกว่า S/N (15 หลัก) จึงขอพื้นที่ขั้นต่ำมากกว่า */
+  grid-template-columns: 34px minmax(112px, 1fr) minmax(130px, 1fr) minmax(128px, 1fr);
   gap: 10px;
   align-items: center;
   padding: 6px 13px;
@@ -4231,37 +4295,29 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--text-muted, #5b6472);
+  color: var(--text-primary, #101828);
 }
 
 .lo-serial-idx {
   font-size: 11.5px;
-  color: var(--text-muted, #aab2bd);
-  text-align: right;
+  color: var(--text, #16191d);
+  text-align: left;
 }
 
 .lo-serial-no {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 100;
   letter-spacing: 0.01em;
   color: var(--text, #16191d);
-}
-
-/* P/N ซ้ำกันทุกแถวในใบเดียว จึงจางที่สุด — มีไว้ยืนยัน ไม่ใช่ไว้อ่าน */
-.lo-serial-meta {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
-  color: #aab2bd;
 }
 
 .lo-serial-state {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 7px;
-  text-align: right;
+  text-align: center;
 }
 
 .lo-serial-chip {
@@ -4269,7 +4325,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   padding: 1px 9px;
   border-radius: 999px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 100;
   white-space: nowrap;
 }
 
@@ -4293,7 +4349,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 /* เครื่องที่จ่ายแล้วถอยไปอยู่ข้างหลังสายตา เพราะสิ่งที่ต้องตามคือเครื่องที่ยังค้าง */
 .lo-serial-row.is-issued .lo-serial-no {
   color: var(--text-muted, #7b8694);
-  font-weight: 500;
+  font-weight: 100;
 }
 
 .lo-serial-empty {
@@ -4308,8 +4364,6 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   .lo-serial-row {
     grid-template-columns: 28px 1fr minmax(110px, auto);
   }
-  .lo-serial-meta { display: none; }
-  .lo-serial-head span:nth-child(3) { display: none; }
 }
 
 /* ช่อง "ดูข้อมูลใบเดียว"
@@ -4317,15 +4371,53 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
    แยกออกจากช่องกรองตารางด้วยกรอบของตัวเอง ไม่ใช่วางเรียงกันเฉย ๆ
    เพราะสองช่องหน้าตาเหมือนกันวางติดกันคนจะพิมพ์ผิดช่อง
    ช่องนี้มีป้ายกำกับและคำอธิบายใต้ช่อง ส่วนช่องกรองไม่มี — ต่างกันพอให้แยกออก */
+/* การ์ดตรวจสอบข้อมูล
+   ของเดิมเป็นกล่องเทาที่มีแค่ป้ายกับช่องกรอกเปล่า ๆ ดูเหมือนช่องที่ลืมทำให้เสร็จ
+   ใส่หัวข้อแบบเดียวกับการ์ดอื่นในหน้า และบอกด้วยว่าช่องนี้ตอบคำถามอะไร */
+
 .lo-lookup {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
   margin: 0 0 14px;
   padding: 14px 16px;
   border: 1px solid var(--border, #e4e8ed);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--card-bg, #fff);
+}
+
+.lo-lookup-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lo-lookup-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: var(--brand-50, #e9fbfa);
+  color: var(--brand-600);
+}
+
+.lo-lookup-head-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.lo-lookup-head-th {
+  font-size: 14px;
+  font-weight: 100;
+  color: var(--text, #16191d);
+}
+
+.lo-lookup-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .lo-lookup-field {
@@ -4333,18 +4425,10 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   min-width: 0;
 }
 
-.lo-lookup-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text, #16191d);
-}
-
 .lo-lookup-input {
   width: 100%;
-  max-width: 420px;
-  padding: 9px 13px;
+  max-width: 460px;
+  padding: 10px 14px;
   border: 1px solid var(--border, #dfe3e8);
   border-radius: 9px;
   background: #fff;
@@ -4388,6 +4472,313 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   color: var(--text, #16191d);
 }
 
+/* เลือกประเทศปลายทาง → เลือกใบอนุญาตนำออก
+   ---------------------------------------------------------------------------
+   สองขั้นตอนเรียงเป็นแถวเดียวบนจอกว้าง มีลูกศรคั่นให้เห็นลำดับชัดเจน
+   ตัวเลขวงกลมหน้าแต่ละขั้น ช่วยให้อ่านออกทันทีว่าต้องทำอะไรก่อนอะไรหลัง */
+
+.lo-pick-steps {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.lo-pick-step {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.lo-pick-step-no {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 9px;
+  border-radius: 999px;
+  background: var(--brand-50, #e9fbfa);
+  color: var(--brand-600);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lo-pick-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lo-pick-step-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary, #101828);
+}
+
+.lo-pick-step .sf {
+  width: 100%;
+}
+
+.lo-pick-arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 36px;
+  margin-bottom: 1px;
+  color: #c3cad3;
+}
+
+.lo-pick-clear {
+  margin-bottom: 1px;
+}
+
+.lo-pick-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lo-pick-option-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lo-pick-count {
+  font-size: 12px;
+  color: var(--text-muted, #8a929c);
+
+  /* .sf-suffix ตั้ง line-height เป็น 0 ไว้สำหรับไอคอน ป้ายที่เป็นข้อความจึงยุบ
+     จนพื้นหลังเหลือเป็นขีดบาง ๆ ต้องตั้งคืนเอง */
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.lo-pick-suffix {
+  font-size: 12px;
+  color: var(--text-muted, #8a929c);
+}
+
+.lo-pick-hint {
+  display: block;
+  margin: -2px 0 10px;
+}
+
+
+/* สามทางเข้าของกล่องตรวจสอบใบอนุญาตนำออก
+   ---------------------------------------------------------------------------
+   เป็นแท็บ ไม่ใช่ขั้นตอน — ทำทางเดียวก็จบงาน ไม่ต้องไล่ทั้งสาม
+   ของเดิมเรียงต่อกันลงมาคั่นด้วยคำว่า "หรือ" ซึ่งอ่านแล้วเหมือนขั้นตอนที่ 3
+   ทั้งที่เป็นวิธีคนละแบบ กล่องจึงยาวกว่าที่ควรและคนเลื่อนผ่านทางที่ตัวเองต้องใช้ */
+
+.lo-lookup-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.lo-lookup-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--card-border, #e2e8f0);
+  border-radius: 11px;
+  background: var(--input-bg, #f7f9fc);
+  font-family: inherit;
+  text-align: left;
+  color: var(--text-primary, #101828);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.lo-lookup-mode svg {
+  flex: 0 0 auto;
+  color: var(--text-muted, #8f9aad);
+}
+
+.lo-lookup-mode:hover {
+  border-color: var(--brand-300, #5fdfda);
+  background: #fff;
+}
+
+.lo-lookup-mode.is-active {
+  border-color: var(--brand-500, #06e0d4);
+  background: var(--brand-50, #eafcfb);
+  color: var(--brand-ink, #06312f);
+}
+
+.lo-lookup-mode.is-active svg {
+  color: var(--brand-600, #00a39d);
+}
+
+.lo-lookup-mode-th {
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+/* ใบอนุญาตนำออกทุกฉบับใต้ใบนำเข้าใบเดียว
+   ---------------------------------------------------------------------------
+   ใบนำเข้า 1 ฉบับออกใบนำออกได้มากกว่าหนึ่งฉบับ คนละประเทศกัน
+   กางเป็นการ์ดเรียงกัน ไม่ใช่ตัวเลือกใน dropdown เพราะคำถามตรงนี้ไม่ใช่
+   "มีใบไหนบ้าง" แต่เป็น "ฉบับไหนคือของประเทศที่ฉันจะส่ง และมันยังใช้ได้ไหม"
+   ซึ่งต้องเห็นประเทศ วันหมดอายุ และยอดคงเหลือ พร้อมกันทุกฉบับ */
+
+.lo-branches {
+  margin-top: 12px;
+}
+
+.lo-branches-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-secondary, #5b6b82);
+}
+
+.lo-branches-note strong {
+  color: var(--text-primary, #101828);
+}
+
+.lo-branch-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lo-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border, #e2e8f0);
+  border-radius: 12px;
+  background: var(--card-bg, #fff);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.lo-branch:hover {
+  border-color: var(--brand-300, #5fdfda);
+}
+
+.lo-branch.is-on {
+  border-color: var(--brand-500, #06e0d4);
+  box-shadow: 0 0 0 3px rgba(6, 224, 212, 0.14);
+}
+
+.lo-branch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lo-branch-country {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-primary, #101828);
+}
+
+.lo-branch-country span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* เลขใบคือสิ่งที่คนคัดลอกไปใช้ต่อ จึงเป็นตัวที่ใหญ่ที่สุดในการ์ด */
+.lo-branch-no {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  color: var(--brand-700, #0f8580);
+  word-break: break-all;
+}
+
+.lo-branch-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding-top: 1px;
+  border-top: 1px dashed var(--card-border, #e2e8f0);
+}
+
+.lo-branch-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.lo-branch-fact i {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-muted, #8f9aad);
+}
+
+.lo-branch-fact b {
+  font-size: 12.5px;
+  font-weight: inherit;
+  color: var(--text-primary, #101828);
+  white-space: nowrap;
+}
+
+/* ของหมดแล้วต้องเห็นตั้งแต่ยังไม่กดเข้าไป ไม่งั้นคนเลือกใบนี้แล้วไปเจอทีหลัง */
+.lo-branch-fact b.is-out {
+  color: var(--danger, #dc2626);
+}
+
+.lo-branch-cta {
+  margin-top: auto;
+  padding-top: 2px;
+  font-size: 12.5px;
+  color: var(--brand-600, #00a39d);
+}
+
+/* ลูกศรบอกว่าการ์ดกดได้ ไม่ใช่กล่องข้อมูลเฉย ๆ
+   ฉบับที่กำลังดูอยู่ไม่ต้องมี เพราะกดไปแล้ว */
+.lo-branch:not(.is-on) .lo-branch-cta::after {
+  content: ' →';
+}
+
+.lo-branch.is-on .lo-branch-cta {
+  color: var(--text-muted, #8f9aad);
+}
+
+/* ใบนำเข้าที่มีใบนำออกมากกว่าหนึ่งฉบับ ติดป้ายไว้ตั้งแต่ในรายการตัวเลือก
+   คนจะได้รู้ก่อนกดว่าใบนี้ต้องเลือกประเทศ ไม่ใช่หยิบเลขแรกที่เห็น */
+.lo-pick-count.is-multi {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--brand-50, #eafcfb);
+  color: var(--brand-700, #0f8580);
+}
+
+@media (max-width: 860px) {
+  .lo-lookup-modes {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 640px) {
   .lo-lookup {
     flex-direction: column;
@@ -4395,6 +4786,17 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   }
   .lo-lookup-clear {
     margin-top: 0;
+  }
+  .lo-pick-steps {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lo-pick-arrow {
+    display: none;
+  }
+  .lo-pick-clear {
+    align-self: flex-start;
+    margin-bottom: 0;
   }
 }
 
@@ -4418,7 +4820,7 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
 
 .lo-closed-note-title {
   font-size: 13.5px;
-  font-weight: 700;
+  font-weight: 100;
   color: #1d6f41;
 }
 
@@ -4431,4 +4833,351 @@ td[data-label='สถานะ / จำนวนวัน'] .lo-flag-overdue {
   font-size: 13px;
   color: var(--text, #16191d);
   word-break: break-word;
+}
+
+/* ===========================================================================
+   เพิ่มบัญชีใบอนุญาตนำเข้าเองในระบบ (ไม่ต้องทำไฟล์ Excel)
+   =========================================================================== */
+
+/* ---- ปุ่มเพิ่มใบอนุญาตนำเข้า ----
+   อยู่ท้ายแถวเดียวกับปุ่มอัปโหลด เป็นอีกทางที่ข้อมูลเข้าระบบได้
+   ไม่ใช่ปุ่มรองของการอัปไฟล์ จึงไม่ซ่อนไว้บรรทัดล่าง
+
+   ใช้ .wh-issue-btn ตัวเดียวกับปุ่มอัปโหลดที่ยืนติดกัน ไม่ได้เขียนขนาดเอง
+   เคยใช้ .elp-btn-primary แล้วปุ่มสูงกว่าเพื่อนอยู่ 3.6px เพราะคนละชุดสไตล์
+   จะไปทับขนาดเองก็ไม่ชนะ (ไฟล์ ExportLicense.css โหลดทีหลัง น้ำหนักเท่ากัน)
+   และต่อให้ทับได้ วันหลังมีคนแก้ธีม ปุ่มนี้ก็จะหลุดจากแถวอีก
+
+   .il-manual-btn ไม่ได้กำหนดอะไรแล้ว เหลือไว้เป็นชื่อให้เรียกหาในโค้ดเท่านั้น */
+
+/* ---- ฟอร์ม ---- */
+
+.ail-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ไม่ใส่ overflow: hidden ที่กล่องนี้
+   กล่องตัวเลือกของช่องประเทศลอยออกมานอกกรอบ (position: absolute ใน .sf)
+   ใส่ overflow: hidden เมื่อไหร่ รายการจะโดนตัดหายไปครึ่งหนึ่งทันที
+   มุมโค้งของแถบหัวข้อจึงกำหนดที่แถบเอง ไม่ได้ไปตัดเอาที่กล่องแม่
+   (ช่องวันที่ไม่โดนตัด เพราะปฏิทินวาดผ่าน portal ออกไปที่ body) */
+.ail-sec {
+  border: 1px solid var(--card-border, #e2e8f0);
+  border-radius: 12px;
+}
+
+.ail-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 14px;
+  /* 11px = 12px ของกล่องแม่ ลบความหนาขอบ 1px ไม่งั้นจะเห็นสีโผล่ที่มุม */
+  border-radius: 11px 11px 0 0;
+  border-bottom: 1px solid var(--card-border, #e2e8f0);
+  background: var(--brand-50, #eafcfb);
+  font-weight: inherit;
+}
+
+.ail-sec-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--brand-600, #00a39d);
+}
+
+.ail-sec-th {
+  min-width: 0;
+  font-size: 14px;
+  color: var(--text-primary, #101828);
+}
+
+.ail-sec-count {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand-700, #0f8580);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 16px;
+  padding: 14px;
+}
+
+.ail-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ช่องที่ไม่มีคู่ กินเต็มแถว ไม่ปล่อยช่องว่างค้างไว้ข้าง ๆ */
+.ail-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+/* ---- กล่องเตือนท้ายฟอร์ม ----
+   .form-error เดิมเป็น flex align-items:center ซึ่งพอดีกับข้อความบรรทัดเดียว
+   แต่กล่องนี้มีรายการหลายบรรทัด วงกลมแดงจะลอยไปอยู่กลางความสูงทั้งก้อน
+   จึงดันขึ้นไปอยู่ระดับเดียวกับบรรทัดหัวข้อแทน */
+
+.ail-error {
+  align-items: flex-start;
+}
+
+.ail-error-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* บรรทัดละหมายเลข ฟอนต์ความกว้างคงที่ หลักของทุกเลขจะได้ตรงกัน
+   กวาดตาหาตัวที่ต้องไปลบออกจากรายการได้เร็ว ไม่ต้องไล่อ่านทีละตัว */
+.ail-error-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: ail-clash;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+  /* ชนกันเป็นร้อยตัวก็ไม่ดันฟอร์มยาวจนหาปุ่มบันทึกไม่เจอ */
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* เนื้อบรรทัดเป็นข้อความธรรมดา ไม่ได้แบ่งคอลัมน์
+   ระยะห่างจึงเป็นเคาะวรรคปกติเท่ากันหมด ไม่มีช่องไหนถ่างกว่าเพื่อน */
+.ail-error-list li {
+  counter-increment: ail-clash;
+}
+
+/* มีแต่เลขลำดับที่กันความกว้างไว้ และชิดขวาในคอลัมน์ของตัวเอง
+   หมายเลขเครื่องจึงเริ่มตรงแนวเดียวกันทุกบรรทัด ไม่ว่าจะเป็น "1." หรือ "12."
+   ความกว้างมาจาก --ail-no-w ที่ JS คิดจากจำนวนหลักของรายการทั้งหมด */
+.ail-error-list li::before {
+  content: counter(ail-clash) '.';
+  display: inline-block;
+  min-width: calc(var(--ail-no-w, 1ch) + 1ch);
+  text-align: right;
+  opacity: 0.75;
+}
+
+/* ช่องปลายทาง: รายการเลือก + ช่องพิมพ์เองที่โผล่มาเมื่อเลือก "อื่น ๆ"
+   ซ้อนลงมาเป็นสองบรรทัด ไม่ได้วางคู่กัน เพราะช่องล่างเป็นผลของช่องบน
+   วางคู่กันจะอ่านเหมือนเป็นสองช่องที่ต้องกรอกทั้งคู่ */
+.ail-dest {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ail-field.is-invalid .elp-input,
+.ail-field.is-invalid .dpf-trigger,
+.ail-field.is-invalid .dpf-input {
+  border-color: #f0a9a2;
+  background: #fffafa;
+}
+
+/* ---- รายการเครื่อง ----
+   เป็นตาราง ไม่ใช่ฟอร์มซ้อนกัน เพราะคนกรอกไล่ลงเป็นคอลัมน์ตามที่คัดมาจาก Excel
+   หัวคอลัมน์จึงอยู่บนสุดครั้งเดียว ไม่ใช่ติดอยู่กับทุกช่อง */
+
+.ail-units {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+}
+
+.ail-unit-head,
+.ail-unit {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 34px;
+  gap: 10px;
+  align-items: center;
+}
+
+.ail-unit-head {
+  padding-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary, #101828);
+}
+
+.ail-unit-no {
+  font-size: 12.5px;
+  color: var(--text-muted, #8f9aad);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* หมายเลขซ้ำกันเองในรายการ — เห็นตั้งแต่ตอนพิมพ์ว่าแถวไหนชน
+   ไม่ใช่กดบันทึกแล้วได้ข้อความรวมมาก้อนเดียวแล้วต้องมานั่งไล่หาเอง */
+.ail-unit.is-dup .elp-input,
+.ail-unit .elp-input.is-missing {
+  border-color: #f0a9a2;
+  background: #fffafa;
+}
+
+.ail-unit-del {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted, #8f9aad);
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.ail-unit-del:hover {
+  border-color: #f0a9a2;
+  color: #b42318;
+}
+
+.ail-unit-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ail-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--card-border, #e2e8f0);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text-secondary, #5b6b82);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.ail-btn-ghost:hover {
+  border-color: var(--brand-500, #06e0d4);
+  color: var(--brand-700, #0f8580);
+}
+
+/* ---- วางจาก Excel ----
+   ยังเปิดไฟล์อยู่แล้วก็คัดลอกสองคอลัมน์มาวางทีเดียว เร็วกว่าพิมพ์ทีละเครื่อง */
+
+.ail-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px dashed var(--brand-300, #5fdfda);
+  border-radius: 9px;
+  background: var(--brand-50, #eafcfb);
+}
+
+.ail-paste .elp-textarea {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  background: #fff;
+}
+
+.ail-paste-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ผลการแกะข้อความที่วาง — ขึ้นทันทีที่พิมพ์ ไม่ต้องกดก่อนแล้วค่อยรู้ว่าได้กี่ตัว
+   คัดลอกมาสองคอลัมน์แล้วระบบหยิบผิดช่อง จะเห็นตั้งแต่ตรงนี้ ไม่ใช่หลังกดเพิ่ม */
+.ail-paste-found {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ail-paste-found-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand-700, #0f8580);
+}
+
+.ail-paste-found-more,
+.ail-paste-found-none {
+  font-size: 12.5px;
+  color: var(--text-muted, #8f9aad);
+}
+
+.ail-paste-found-none {
+  color: #b42318;
+}
+
+@media (max-width: 720px) {
+  .ail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* จอแคบวางสองช่องต่อแถวไม่ได้ ให้หมายเลขเครื่องกับหมายเลขการผลิตซ้อนกันแทน */
+  .ail-unit-head {
+    display: none;
+  }
+
+  .ail-unit {
+    grid-template-columns: 28px minmax(0, 1fr) 32px;
+  }
+
+  .ail-unit .elp-input:nth-of-type(2) {
+    grid-column: 2 / 3;
+  }
+}
+
+
+/* หมายเลขการผลิต — ตัวเลขล้วน อ่านเทียบกันทีละหลัก ใช้ฟอนต์ความกว้างเท่ากัน
+   ยาวเกินช่องให้ตัดด้วย … ไม่ให้ดันคอลัมน์สถานะหลุดออกไป */
+.lo-serial-prod {
+  font-family: var(--font-mono, ui-monospace, "SFMono-Regular", Menlo, monospace);
+  font-size: 12.5px;
+  color: var(--text, #16191d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* ---- ช่องกรอกในฟอร์มสูงเท่ากันทุกช่อง ----
+   ช่องวันที่เป็นคอมโพเนนต์คนละตัวกับ input ธรรมดา และตั้งความสูงของตัวเองไว้
+   พอสองอย่างสูงไม่เท่ากัน กล่องฝั่งซ้ายกับฝั่งขวาในแถวเดียวกันก็ไม่ตรงแนว
+   แล้วความต่างยังดันแถวถัดไปเหลื่อมตามลงไปอีก
+
+   ตรึงความสูงไว้ค่าเดียวกันทั้งสองแบบ แถวทุกแถวจึงตรงแนวกันเอง
+   ไม่ต้องไปไล่ชดเชยทีละช่อง */
+
+.ail-field .elp-input,
+.ail-field .dpf-trigger,
+.ail-field .sf-trigger {
+  box-sizing: border-box;
+  height: 40px;
+}
+
+/* ช่องหมายเหตุเป็น textarea หลายบรรทัด ไม่เข้าเงื่อนไขความสูงคงที่ */
+.ail-field textarea.elp-input {
+  height: auto;
 }

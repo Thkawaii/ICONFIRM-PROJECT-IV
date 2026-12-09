@@ -82,17 +82,65 @@ func licenseItemBySerial(serial string) *models.LicenseItem {
 	return nil
 }
 
+// normalizeCountryName: เหลือเฉพาะ A-Z 0-9 — ตัดวรรค วงเล็บ จุด ขีด และ
+// อักขระล่องหนที่ติดมากับเซลล์ Excel ออกให้หมด
+//
+// ใช้กติกาเดียวกับ normalizeCustomerName ของฝั่ง MFG (kanban_customer.go)
+// เพื่อให้ทั้งระบบตัดสินว่า "ประเทศเดียวกันไหม" ด้วยมาตรฐานเดียว
+// ของเดิมตรงนี้ทำแค่ตัวพิมพ์ใหญ่กับยุบช่องว่าง ซึ่งเข้มกว่าที่อื่นทุกจุด
+func normalizeCountryName(s string) string {
+	s = strings.ToUpper(strings.TrimSpace(unwrapExcelText(s)))
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// countryValueEmpty: ค่าที่อ่านแล้วไม่รู้ว่าประเทศอะไร = ไม่มีอะไรให้เทียบ
+//
+// รวมถึงชื่อที่เขียนด้วยอักษรไทยหรืออักษรอื่น ซึ่ง normalize แล้วเหลือค่าว่าง
+// กรณีแบบนั้นต้องข้ามการตรวจ ไม่ใช่ตีว่าไม่ตรง — ของไม่ได้ผิด แค่เทียบไม่ได้
+func countryValueEmpty(s string) bool {
+	switch normalizeCountryName(s) {
+	case "", "NA", "TBD", "TBA", "NONE", "NIL", "UNKNOWN", "XXX":
+		return true
+	}
+	return false
+}
 
 // sameCountryName: ชื่อประเทศสองค่านี้หมายถึงที่เดียวกันหรือไม่
 //
-// ไฟล์สองฝั่งคนละคนกรอก ตัวพิมพ์และช่องว่างจึงไม่ตรงกัน
-// ("Indonesia" · "INDONESIA" · "Indonesia ") แต่ไม่แปลงชื่อย่อให้ เช่น
-// ANZ-AU กับ Australia ถือว่าคนละค่า เพราะเดาแทนแล้วผิดจะอันตรายกว่าถามคน
+// ไฟล์สองฝั่งคนละคนกรอก ค่าที่หมายถึงที่เดียวกันจึงหน้าตาไม่เหมือนกัน
+//
+//	Indonesia · INDONESIA · "Indonesia " · ="Indonesia" (Excel ห่อข้อความ)
+//	Indonesia · INDONESIA (PT. XXX) · PT KOBELCO INDONESIA
+//
+// ของเดิมเทียบตัวอักษรตรง ๆ ค่าพวกนี้จึงถูกตีว่าคนละประเทศ แล้วหน้างานยิงไม่ผ่าน
+// ทั้งที่ของถูกและไม่มีใครเปลี่ยนสเปก
+//
+// ยังไม่แปลงชื่อย่อให้ (ANZ-AU กับ Australia ยังถือว่าคนละค่า) เพราะเดาแทนแล้วผิด
+// อันตรายกว่าถามคน และคู่ที่คนละประเทศจริงยังไม่ผ่านเหมือนเดิม —
+// INDONESIA กับ MALAYSIA ไม่มีฝั่งไหนเป็นส่วนหนึ่งของอีกฝั่ง
 func sameCountryName(a, b string) bool {
-	norm := func(s string) string {
-		return strings.ToUpper(strings.Join(strings.Fields(s), " "))
+	na, nb := normalizeCountryName(a), normalizeCountryName(b)
+	if na == "" || nb == "" {
+		return na == nb
 	}
-	return norm(a) == norm(b)
+	if na == nb {
+		return true
+	}
+	// ฝั่งหนึ่งเขียนชื่อประเทศเปล่า ๆ อีกฝั่งเขียนเป็นชื่อบริษัทที่มีชื่อประเทศอยู่ข้างใน
+	// ต้องยาวพอ (4 ตัวอักษรขึ้นไป) ไม่งั้นคำสั้น ๆ จะไปโผล่ในชื่ออื่นโดยบังเอิญ
+	if len(na) >= 4 && strings.Contains(nb, na) {
+		return true
+	}
+	if len(nb) >= 4 && strings.Contains(na, nb) {
+		return true
+	}
+	return false
 }
 
 // ---------------------------------------------------------------------------
@@ -142,8 +190,12 @@ func checkCountryAgainstLicense(scannedSN, planCountry string) licenseScanCheck 
 		return licenseScanCheck{}
 	}
 
-	licCountry := strings.TrimSpace(item.ExportCountry)
-	if licCountry == "" || sameCountryName(planCountry, licCountry) {
+	licCountry := strings.TrimSpace(unwrapExcelText(item.ExportCountry))
+
+	// ช่อง "ส่งออกไปประเทศ" อ่านแล้วไม่รู้ว่าประเทศอะไร (ว่าง · "-" · เขียนเป็นภาษาไทย)
+	// = ไม่มีค่าให้เทียบ ต้องปล่อยผ่าน ด้วยเหตุผลเดียวกับตอนหา S/N ในทะเบียนไม่เจอ
+	// ปฏิเสธตรงนี้เท่ากับบล็อกหน้างานเพราะไฟล์กรอกไม่ครบ ไม่ใช่เพราะของผิด
+	if countryValueEmpty(licCountry) || sameCountryName(planCountry, licCountry) {
 		return licenseScanCheck{Item: item}
 	}
 

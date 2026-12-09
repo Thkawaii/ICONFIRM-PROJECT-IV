@@ -802,6 +802,10 @@ func UploadImportLicenseItems(c *gin.Context) {
 			"export_license_no", "export_issue_date", "issue_date", "expire_date",
 			"completed", "completed_by", "completed_at",
 			"extra_json", "file_name", "upload_date", "user_id", "sort_order",
+			// updated_at ต้องอยู่ในรายการนี้ด้วย ไม่งั้นแถวที่อัปทับของเดิม
+			// จะคงเวลาตอนสร้างไว้เหมือนไม่เคยถูกแตะ แล้วไม่เด้งขึ้นหน้าแรกของหน้า LOG
+			// (GORM เติม updated_at ให้เฉพาะตอน insert ไม่ได้เติมให้ฝั่ง DO UPDATE)
+			"updated_at",
 		}),
 	}
 	for _, part := range chunkSlice(toUpdate, dbInsertBatch) {
@@ -885,6 +889,12 @@ func UploadImportLicenseItems(c *gin.Context) {
 			fileHeader.Filename+": ทะเบียน "+strconv.Itoa(n)+" แถว · ปิดงานแล้ว "+
 				strconv.Itoa(done)+" ใบ (จากไฟล์ Import)", userID, userName)
 	}
+
+	// ใบอนุญาตนำออกไม่ได้ลงทะเบียนจากไฟล์นี้อีกต่อไป — สามคอลัมน์ท้ายของไฟล์
+	// (เลขใบอนุญาตนำออก / วันที่ออกใบอนุญาตนำออก / ส่งออกไปประเทศ) ยังอ่านเก็บไว้
+	// ที่ตัวเครื่องตามปกติ (ใช้สืบย้อนและจับคู่กับ WH) แต่จะไม่สร้างแถวในชีต
+	// ต่ออายุให้เองอีกแล้ว ใบอนุญาตนำออกจะมีขึ้นในระบบได้ทางเดียวคือกรอกฟอร์ม
+	// "เพิ่มใบอนุญาตนำออก" เท่านั้น
 
 	// Audit log: ใคร / เมื่อไร / ไฟล์อะไร / กี่รายการ / สำเร็จกี่ / error กี่
 	CreateAuditLog("IMPORT_LICENSE", 0, "upload_excel",

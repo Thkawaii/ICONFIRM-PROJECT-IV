@@ -558,7 +558,14 @@ type LicenseGroup struct {
 
 // LicenseGroupBranch = สายประเทศ 1 สายของใบนำเข้าใบหนึ่ง
 type LicenseGroupBranch struct {
-	Country        string     `json:"country"`
+	Country string `json:"country"`
+
+	// Machines = เครื่องกี่ตัวในบัญชีใบอนุญาตนำเข้าที่ระบุปลายทางเป็นประเทศนี้
+	//
+	// คนละตัวกับ Stock ซึ่งเป็นยอดที่คนกรอกไว้ในชีตต่ออายุ
+	// ตัวนี้นับจากทะเบียนเครื่องจริง จึงมีค่าแม้ใบนั้นยังไม่มีแถวในชีต
+	Machines int `json:"machines"`
+
 	LatestExportNo string     `json:"latestExportNo"`
 	LatestIssue    *time.Time `json:"latestIssue"`
 	LatestExpire   *time.Time `json:"latestExpire"`
@@ -582,13 +589,36 @@ var licenseStatusRank = map[string]int{
 	models.LicenseStatusExpired:   6,
 }
 
+// orphanGroupPrefix: คีย์กลุ่มของใบนำออกที่ใบนำเข้าถูกลบไปแล้ว
+//
+// ขึ้นต้นด้วยอักขระที่เป็นเลขใบไม่ได้ จึงชนกับเลขใบนำเข้าจริงไม่ได้
+const orphanGroupPrefix = "\x00orphan|"
+
+// groupImportNo: เลขใบนำเข้าที่จะแสดงของกลุ่มนี้ — กลุ่มกำพร้าไม่มีเลขให้แสดง
+func groupImportNo(key string) string {
+	if strings.HasPrefix(key, orphanGroupPrefix) {
+		return ""
+	}
+	return key
+}
+
 func groupLicenseRenewals(rows []models.LicenseRenewal) []LicenseGroup {
 	order := []string{}
 	byImport := map[string][]models.LicenseRenewal{}
 	for _, r := range rows {
 		key := strings.TrimSpace(r.ImportLicenseNo)
 		if key == "" {
-			continue
+			// ใบนำออกที่ใบนำเข้าของมันถูกลบไปแล้ว ต้องยังเห็นในหน้าทะเบียนใบนำออก
+			// ไม่งั้น "ลบใบนำเข้า" จะพาใบนำออกหายไปจากหน้าจอทั้งที่ข้อมูลยังอยู่ครบ
+			//
+			// แยกเป็นกลุ่มรายใบ ไม่ยุบรวมเป็นกลุ่มเดียว เพราะใบนำออกคนละใบ
+			// ที่ส่งไปประเทศเดียวกันจะถูกนับเป็นสายเดียวกันทันที แล้วยอดจะปนกัน
+			exp := NormalizeCodeValue(r.ExportLicenseNo)
+			if exp == "" {
+				// ไม่มีทั้งเลขใบนำเข้าและใบนำออก = แถวหมายเหตุในไฟล์ ไม่ใช่ใบอนุญาต
+				continue
+			}
+			key = orphanGroupPrefix + exp
 		}
 		if _, ok := byImport[key]; !ok {
 			order = append(order, key)
@@ -600,7 +630,7 @@ func groupLicenseRenewals(rows []models.LicenseRenewal) []LicenseGroup {
 	for _, key := range order {
 		list := byImport[key]
 		g := LicenseGroup{
-			ImportLicenseNo:   key,
+			ImportLicenseNo:   groupImportNo(key),
 			ITControllerModel: list[0].ITControllerModel,
 			Total:             list[0].Total,
 			Status:            models.LicenseStatusNoLicense,

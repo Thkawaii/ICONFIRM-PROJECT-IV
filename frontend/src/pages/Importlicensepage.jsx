@@ -6,6 +6,7 @@ import { PreviewResult, ChangePreview, ExtraColumnsCell } from '../components/Fo
 import AppShell from '../components/AppShell.jsx';
 import FileDropZone from '../components/Filedropzone.jsx';
 import SelectField from '../components/Selectfield.jsx';
+import AddImportLicenseModal from '../components/AddImportLicenseModal.jsx';
 import { confirmDelete, toastError, toastSuccess } from '../lib/toast.js';
 import { computeLicenseExpiry, formatThaiDate, daysLeftLabel, STATUS_LABEL, EXPIRY_STATUS, COMPLETED_FILTER, COMPLETED_LABEL, isLicenseCompleted } from '../lib/licenseExpiry.js';
 import { computeExportLicenseDates, leadDaysLabel, leadBadgeClass, LEAD_STATUS, LEAD_STATUS_LABEL, LEAD_BADGE_CLASS, EXPORT_LICENSE_LEAD_DAYS, renewalRoundOf, renewalRoundLabel, isExportChecklistDone, noteText, CHECKLIST_LABEL_DONE, CHECKLIST_LABEL_OPEN } from '../lib/exportLicenseRules.js';
@@ -14,7 +15,7 @@ import { useAppParams } from '../lib/nav.jsx';
 import { buildStyledXlsxWorkbookBlob, downloadBlob } from '../lib/xlsx.js';
 import PeriodRangePicker from '../components/PeriodRangePicker.jsx';
 import { inPeriod, periodRangeLabel, periodFileTag } from '../lib/dateRange.js';
-import { ArrowPathIcon, ArrowsRightLeftIcon, CheckBadgeIcon, CheckBadgeSolidIcon, CheckCircleIcon, CheckIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardDocumentCheckIcon, ClockIcon, CubeIcon, DocumentTextIcon, MinusIcon, RectangleStackIcon, ReceiptPercentIcon, ShieldCheckIcon, Squares2X2Icon, TagIcon, TrashIcon, TruckIcon, WrenchScrewdriverIcon, XMarkIcon } from '../components/icons.jsx';
+import { ArrowPathIcon, ArrowsRightLeftIcon, PlusIcon, CheckBadgeIcon, CheckBadgeSolidIcon, CheckCircleIcon, CheckIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardDocumentCheckIcon, ClockIcon, CubeIcon, DocumentTextIcon, MinusIcon, RectangleStackIcon, ReceiptPercentIcon, ShieldCheckIcon, Squares2X2Icon, TagIcon, TrashIcon, TruckIcon, WrenchScrewdriverIcon, XMarkIcon } from '../components/icons.jsx';
 export const WH_NAV_ITEMS = [{
   to: '/warehouse/license-overview',
   label: 'License',
@@ -516,6 +517,7 @@ export default function ImportLicensePage() {
   const [uploadMsg, setUploadMsg] = useState(null);
   const [previewData, setPreviewData] = useState(null);
   const [previewing, setPreviewing] = useState(false);
+  const [adding, setAdding] = useState(false);
   async function handlePreview() {
     if (!file) {
       setUploadMsg({
@@ -810,6 +812,13 @@ export default function ImportLicensePage() {
           <button className="wh-issue-btn" onClick={handleUpload} disabled={uploading || !file}>
             {uploading ? 'กำลังอัปโหลด...' : 'อัปโหลด'}
           </button>
+
+          {/* อีกทางที่ข้อมูลเข้าระบบได้ นอกจากอัปไฟล์
+              ล็อตเล็ก ๆ ไม่กี่เครื่องไม่คุ้มกับการเปิด Excel ทำไฟล์ให้หัวคอลัมน์ตรง
+              อยู่ท้ายแถวเดียวกับปุ่มอัปโหลด เป็นทางเลือกคู่กัน ไม่ใช่ปุ่มรองที่ซ่อนอยู่ข้างล่าง */}
+          <button type="button" className="wh-issue-btn il-manual-btn" onClick={() => setAdding(true)} disabled={uploading}>
+            <PlusIcon className="size-4" /> เพิ่มใบอนุญาตนำเข้า
+          </button>
         </div>
 
         {previewData && (previewData.summary ? <ChangePreview result={previewData} /> : <PreviewResult result={previewData} />)}
@@ -1074,6 +1083,11 @@ export default function ImportLicensePage() {
         </div>}
 
       {detailRow && <ImportDetailModal row={detailRow} onClose={() => setDetailRow(null)} />}
+
+      {adding && <AddImportLicenseModal onClose={() => setAdding(false)} onSaved={() => {
+      setAdding(false);
+      loadAll();
+    }} />}
     </AppShell>;
 }
 function useDetailSheet(onClose) {

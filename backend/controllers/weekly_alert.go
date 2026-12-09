@@ -310,6 +310,18 @@ func buildImportRows(today time.Time, withinDays int, alertIdx licenseAlertIndex
 			continue
 		}
 
+		// เครื่องที่ไม่มีเลขใบนำเข้าแล้ว ไม่ใช่ใบอนุญาตนำเข้าใบหนึ่ง
+		//
+		// เกิดได้เมื่อใบนำเข้าถูกลบไปแล้วแต่เครื่องยังผูกกับใบนำออกอยู่ จึงถูกเก็บไว้
+		// โดยล้างเฉพาะช่องฝั่งนำเข้า (ดู deleteImportLicenseItems)
+		// ปล่อยผ่านจะได้แถวแจ้งเตือนที่ช่องเลขใบอนุญาตว่างเปล่า อ่านแล้วไม่รู้ว่าใบไหน
+		//
+		// ตอนนี้รอดมาได้เพราะวันที่ออกใบถูกล้างไปด้วย แล้ว alertExpiryDay คืน false
+		// แต่นั่นคือรอดโดยบังเอิญ ไม่ใช่เพราะมีใครตั้งใจกัน จึงกันไว้ตรงนี้ให้ชัด
+		if strings.TrimSpace(it.LicenseNo) == "" {
+			continue
+		}
+
 		key := it.LicenseNo + "\x00" + it.InvoiceNo
 		g, ok := groups[key]
 		if !ok {

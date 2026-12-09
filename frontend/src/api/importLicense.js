@@ -30,6 +30,16 @@ export function verifyImportLicenseCode({
     })
   });
 }
+// เพิ่มบัญชีใบอนุญาตนำเข้าจากในระบบ โดยไม่ต้องทำไฟล์ Excel
+//
+// ช่องส่วนหัวใช้ร่วมกันทุกเครื่องในล็อต (ตรงกับคอลัมน์ที่ซ้ำกันทุกแถวในไฟล์)
+// ส่วน units คือรายการเครื่อง เครื่องละหนึ่งแถว — หมายเลขเครื่อง + หมายเลขการผลิต
+export function createImportLicenseManual(payload) {
+  return apiFetch('/import-license/manual', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
 export function updateImportLicenseItem(id, patch) {
   return apiFetch(`/import-license/${id}`, {
     method: 'PATCH',
