@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/AppShell.jsx';
 import FileDropZone from '../components/Filedropzone.jsx';
+import AddImportLicenseModal from '../components/AddImportLicenseModal.jsx';
 import SelectField from '../components/Selectfield.jsx';
 import { PreviewResult, ChangePreview } from '../components/FormatTools.jsx';
+import ExportLicensePanel, { ModalShell, ReadRow, StatusBadge } from '../components/ExportLicensePanel.jsx';
+import CountryTag, { CountryFlag } from '../components/CountryFlag.jsx';
 import { WH_NAV_ITEMS } from './Importlicensepage.jsx';
 import { uploadImportLicense, previewImportLicense } from '../api/importLicense.js';
-import { getLicenseOverview, getLicenseDetail, deleteLicenseOverviewEntry, uploadLicenseRenewalHistory, previewLicenseRenewalHistory, licenseDaysLabel, licenseDaysHint, LICENSE_STATUS_CLASS, LICENSE_TYPE_LABEL, COUNTRY_ALL, COUNTRY_NONE, COUNTRY_MULTI, COUNTRY_MULTI_LABEL, isMultiCountry, countryKey, countryKeys, countryLabel, countryDisplay, clearLicenseOverview, setLicenseIssueDate, closeLicenseManually, reopenLicenseManually, lookupTrace, getLicenseSerials, CLEAR_SCOPE, CLEAR_SCOPE_OPTIONS, TYPE_FILTER_ALL, STATUS_FILTER_ALL, TYPE_FILTER_OPTIONS, STATUS_FILTER_OPTIONS, matchTypeFilter, matchStatusFilter, matchCountryFilter } from '../api/licenseOverview.js';
+import { getImportLicenseOptions } from '../api/licenseRenewal.js';
+import { getLicenseOverview, getLicenseDetail, deleteLicenseOverviewEntry, uploadLicenseRenewalHistory, previewLicenseRenewalHistory, licenseDaysLabel, licenseDaysHint, LICENSE_STATUS_CLASS, LICENSE_TYPE_LABEL, COUNTRY_ALL, COUNTRY_NONE, COUNTRY_MULTI, COUNTRY_MULTI_LABEL, isMultiCountry, countryKey, countryKeys, countryLabel, countryDisplay, clearLicenseOverview, setLicenseIssueDate, closeLicenseManually, reopenLicenseManually, lookupTrace, getLicenseSerials, CLEAR_SCOPE, TYPE_FILTER_ALL, STATUS_FILTER_ALL, TYPE_FILTER_OPTIONS, STATUS_FILTER_OPTIONS, matchTypeFilter, matchStatusFilter, matchCountryFilter } from '../api/licenseOverview.js';
 import { formatThaiDate } from '../lib/licenseExpiry.js';
-import { buildStyledXlsxWorkbookBlob, downloadBlob } from '../lib/xlsx.js';
-import { inPeriod, periodRangeLabel, periodFileTag } from '../lib/dateRange.js';
-import PeriodRangePicker from '../components/PeriodRangePicker.jsx';
 import DatePickerField from '../components/DatePickerField.jsx';
 import { confirmDelete, toastError, toastSuccess } from '../lib/toast.js';
-import { ArrowPathIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronLeftIcon, ChevronRightIcon, ArrowDownTrayIcon, ClockIcon, CloudArrowUpIcon, DocumentTextIcon, ReceiptPercentIcon, Squares2X2Icon, TrashIcon, XCircleIcon, XMarkIcon } from '../components/icons.jsx';
+import { ArrowPathIcon, CheckCircleIcon, CubeIcon, EyeIcon, FunnelIcon, GlobeAltIcon, PlusIcon, MagnifyingGlassIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronLeftIcon, ChevronRightIcon, ArrowDownTrayIcon, ClockIcon, CloudArrowUpIcon, DocumentTextIcon, ReceiptPercentIcon, ShieldCheckIcon, TrashIcon, XCircleIcon, XMarkIcon } from '../components/icons.jsx';
 
 // ---------------------------------------------------------------------------
 // License Overview
@@ -25,6 +26,16 @@ import { ArrowPathIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronLe
 
 const DASH = '—';
 
+// issueDateRank: วันที่ออกใบอนุญาตในรูปตัวเลข ใช้เรียงลำดับ
+//
+// คืน null เมื่อยังไม่ได้ระบุวันที่ หรือค่าที่อ่านเป็นวันที่ไม่ได้
+// (backend ส่งวันที่เป็น null ได้ เพราะเก็บเป็น *time.Time)
+function issueDateRank(v) {
+  if (!v) return null;
+  const t = new Date(v).getTime();
+  return Number.isNaN(t) ? null : t;
+}
+
 // คอลัมน์ NO. ในชีตต่ออายุเขียนว่า "Completed 01" สำหรับกลุ่มที่ปิดงานแล้ว
 // สถานะปิดงานมีป้ายบอกอยู่แล้ว ในช่องลำดับจึงเหลือแค่ตัวเลขพอ
 function groupNoLabel(v) {
@@ -34,16 +45,6 @@ function groupNoLabel(v) {
   return m ? m[1].trim() || s : s;
 }
 
-const EXPORT_TYPE_OPTIONS = [{
-  value: 'ALL',
-  label: 'ใบนำเข้า + ใบนำออก'
-}, {
-  value: 'IMPORT',
-  label: 'ใบนำเข้า'
-}, {
-  value: 'EXPORT',
-  label: 'ใบนำออก'
-}];
 
 // แต่ละแท็บผูกกับ API ของไฟล์ประเภทนั้น — ของเดิมไม่ถูกแตะ
 //
@@ -82,25 +83,14 @@ function statusBadge(status, daysLeft) {
 // เปลี่ยนแค่วิธีเลือกให้เหลือขั้นตอนเดียว: เลือกประเภท → วางไฟล์ → อัปโหลด
 // ---------------------------------------------------------------------------
 function UploadPanel({
-  onUploaded
+  onUploaded,
+  onManualAdd
 }) {
-  const [kindKey, setKindKey] = useState('import');
+  const [kindKey] = useState('import');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const active = UPLOAD_TABS.find(t => t.key === kindKey) || UPLOAD_TABS[0];
-  const options = UPLOAD_TABS.map(t => ({
-    value: t.key,
-    label: t.label
-  }));
-
-  // เปลี่ยนประเภทไฟล์ = ล้างไฟล์ที่เลือกไว้ทิ้ง
-  // กันอัปโหลดไฟล์ Import เข้า API ของ Export เพราะลืมเปลี่ยน
-  function switchKind(key) {
-    setKindKey(key);
-    setFile(null);
-    setResult(null);
-  }
   async function run(kind) {
     if (!file || busy) return;
     setBusy(true);
@@ -129,12 +119,9 @@ function UploadPanel({
   const skippedCount = Number(result?.data?.skipped) || 0;
   return <div className="wh-upload-card lo-upload-card">
       <div className="lo-upload-pick">
-        <label className="lo-upload-pick-label" htmlFor="lo-upload-kind">
+        <span className="lo-upload-pick-label">
           <CloudArrowUpIcon className="size-4" /> Upload License
-        </label>
-        <div className="lo-upload-pick-select">
-          <SelectField id="lo-upload-kind" value={kindKey} onChange={switchKind} options={options} disabled={busy} />
-        </div>
+        </span>
       </div>
 
       <div className="fdz-row">
@@ -148,6 +135,13 @@ function UploadPanel({
         <button className="wh-issue-btn" onClick={() => run('upload')} disabled={busy || !file}>
           {busy ? 'กำลังอัปโหลด...' : 'อัปโหลด'}
         </button>
+
+        {/* อีกทางที่ข้อมูลเข้าระบบได้ นอกจากอัปไฟล์
+            ล็อตเล็ก ๆ ไม่กี่เครื่องไม่คุ้มกับการเปิด Excel ทำไฟล์ให้หัวคอลัมน์ตรง
+            อยู่ท้ายแถวเดียวกับปุ่มอัปโหลด เป็นทางเลือกคู่กัน ไม่ใช่ปุ่มรองที่ซ่อนอยู่ข้างล่าง */}
+        {onManualAdd && <button type="button" className="wh-issue-btn il-manual-btn" onClick={onManualAdd} disabled={busy}>
+            <PlusIcon className="size-4" /> เพิ่มใบอนุญาตนำเข้า
+          </button>}
       </div>
 
       {result?.error && <p className="upload-card-msg upload-card-msg-err wh-upload-msg">{result.error}</p>}
@@ -171,42 +165,6 @@ function UploadPanel({
 // ---------------------------------------------------------------------------
 // Renewal History — เลขใบเก่า → เลขใบใหม่ ทุกครั้งที่ต่ออายุ
 // ---------------------------------------------------------------------------
-// buildChainRows: ทำเครื่องหมายว่าแถวไหนเป็นจุดเริ่มของสายประเทศใหม่
-//
-// ใบที่แบ่งโควต้าหลายประเทศ แต่ละประเทศเดินต่ออายุของตัวเอง ครั้งที่จึงเริ่มนับใหม่
-// ถ้าปล่อยให้ทุกแถวติดกันหมด จะอ่านไม่ออกว่า "ครั้งที่ 1" อันไหนเป็นของประเทศไหน
-// จึงขีดเส้นคั่นตรงที่ประเทศเปลี่ยน และทำชื่อประเทศที่ซ้ำกับแถวบนให้จางลง
-//
-// ใบที่มีประเทศเดียวทั้งตารางไม่ต้องขีดอะไร จะได้ไม่รกสายตา
-function buildChainRows(steps) {
-  let prev = null;
-  let groups = 0;
-  const list = steps.map(s => {
-    if (s.isNote) return {
-      step: s,
-      groupStart: false,
-      sameAsPrev: false
-    };
-    const key = countryKey(s.country);
-    if (prev === null || key !== prev) groups++;
-    const groupStart = prev !== null && key !== prev;
-    const sameAsPrev = prev !== null && key === prev;
-    prev = key;
-    return {
-      step: s,
-      groupStart,
-      sameAsPrev
-    };
-  });
-  if (groups <= 1) return list.map(r => ({
-    ...r,
-    groupStart: false,
-    sameAsPrev: false
-  }));
-  return list;
-}
-
-// ---------------------------------------------------------------------------
 // กล่องยืนยันอนุมัติปิดใบนำออก
 //
 // แยกเป็นกล่องของตัวเองแทนที่จะฝังไว้ในหน้ารายละเอียด เพราะการปิดใบเป็นการ
@@ -226,72 +184,83 @@ function buildChainRows(steps) {
 // ออกวันไหน เหลืออีกกี่วัน
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// ผลการตรวจสอบข้อมูล — บรรทัดเดียว
+//
+// ซ้ายสุดบอกว่าเลขที่พิมพ์ลงไปคือเลขอะไร ตามด้วยช่องข้อมูลเรียงในแถวเดียวกัน
+// ช่องที่แสดงขึ้นกับว่าพิมพ์อะไรมา เพราะแต่ละเลขตอบคนละคำถาม
+// ---------------------------------------------------------------------------
+
+function LookupLine({
+  kindLabel,
+  code,
+  fields
+}) {
+  return <div className="lo-line">
+      <div className="lo-line-head">
+        <span className="lo-line-kind">{kindLabel}</span>
+        <span className="lo-line-code">{code || DASH}</span>
+      </div>
+
+      <dl className="lo-line-fields">
+        {fields.map(([k, v]) => <div className="lo-line-field" key={k}>
+            <dt>{k}</dt>
+            {/* ช่องที่ยังไม่มีค่าใส่ขีดจาง ๆ ไม่ให้เด่นเท่าค่าจริงที่อยู่ข้าง ๆ */}
+            <dd className={v ? undefined : 'lo-line-none'}>{v || DASH}</dd>
+          </div>)}
+      </dl>
+    </div>;
+}
+
 function SerialTraceCard({
   trace,
   notFound,
   serial,
-  viaMachine = ''
+  viaMachine = '',
+  viaProduction = ''
 }) {
   if (notFound) {
-    return <div className="lo-trace lo-trace-empty">
-        ไม่พบหมายเลขเครื่อง <strong>{serial}</strong> ในทะเบียนใบอนุญาตนำเข้า
-        <span className="lo-trace-hint">ตรวจว่าอัปโหลดบัญชีแสดงหมายเลขเครื่องของล็อตนี้แล้วหรือยัง</span>
+    return <div className="lo-line lo-line-empty">
+        ไม่พบ <strong>{serial}</strong> ในระบบ
+        <span className="lo-line-hint">ตรวจว่าอัปโหลดบัญชีแสดงหมายเลขเครื่องของล็อตนี้แล้วหรือยัง</span>
       </div>;
   }
   if (!trace) return null;
 
-  const days = typeof trace.daysLeft === 'number' ? trace.daysLeft : null;
-  // วันหมดอายุคือสิ่งที่คนมองหาเป็นอันดับแรก จึงให้มันเป็นตัวกำหนดสีทั้งการ์ด
-  const tone = days === null ? 'muted' : days < 0 ? 'bad' : days <= 15 ? 'warn' : 'ok';
-  const daysText = days === null ? '—' : days < 0 ? `เลยกำหนด ${Math.abs(days)} วัน` : `เหลือ ${days} วัน`;
-  const statusText = days === null ? 'ไม่มีวันหมดอายุ' : days < 0 ? 'หมดอายุแล้ว' : days <= 15 ? 'ใกล้หมดอายุ' : 'ปกติ';
+  // ประเทศที่แสดง: แผนผลิตล่าสุดชนะทะเบียนใบอนุญาตนำเข้า
+  //
+  // เครื่องเปลี่ยนประเทศระหว่างทางได้ (spec change) — แผน PCP รอบแรกลง Indonesia
+  // รอบหลังแก้เป็น Malaysia แล้วอัปไฟล์ทับ ส่วนคอลัมน์ "ส่งออกไปประเทศ" ในทะเบียน
+  // ใบนำเข้าไม่ขยับตาม เพราะเป็นภาพ ณ วันที่ยื่นเอกสาร
+  //
+  // ค้นจากหมายเลขเครื่องแล้วได้ประเทศเดิมจึงเป็นคำตอบที่ล้าสมัย ไม่ใช่คำตอบที่ผิดรูป
+  // backend ส่ง planCountry มาเมื่อหาแผนของเครื่องที่กล่องนี้ถูกจ่ายให้เจอ
+  const countryValue = trace.planCountry || trace.exportCountry;
+  const country = countryDisplay(countryValue) || countryValue;
 
-  const rows = [['Import License', trace.importLicenseNo], ['Export License ล่าสุด', trace.exportLicenseNo], ['Export License วันที่ออกใบอนุญาตล่าสุด', formatThaiDate(trace.exportIssueDate)], ['Export License วันหมดอายุ', formatThaiDate(trace.exportExpireAt)], ['ประเทศปลายทาง', trace.exportCountry], ['P/N', trace.partNo], ['S/N', trace.serialNo], ['ต่ออายุมาแล้ว', trace.renewalCount > 0 ? `${trace.renewalCount} ครั้ง` : 'ยังไม่เคยต่อ'],
-  // ค้นด้วยเลขเครื่อง = รู้อยู่แล้วว่าจ่ายแล้ว เพราะระบบหาเจอจากบันทึกการจ่ายของ
-  // และเลขเครื่องก็อยู่หัวการ์ดไปแล้ว บรรทัดนี้จึงซ้ำเปล่า ๆ
-  // ค้นด้วย S/N ตรง ๆ ยังต้องมี เพราะบอกว่ากล่องนี้ถูกจ่ายไปหรือยัง
-  ...(viaMachine ? [] : [['สถานะเครื่อง', trace.status === 'จ่ายแล้ว' && trace.machineNo ? `จ่ายแล้ว (${trace.machineNo})` : trace.status]])];
+  // พิมพ์เลขเครื่อง (Machine No.) มา ตอบว่าเครื่องคันนั้นใช้กล่องไหน
+  // พิมพ์ S/N ของกล่องมา ตอบว่ากล่องนั้นอยู่ใต้ใบไหนและไปอยู่กับเครื่องคันไหน
+  // ค้นด้วยเลขไหน เลขนั้นขึ้นหัวการ์ด ที่เหลือเป็นของที่ระบบหามาให้
+  // ไม่งั้นพิมพ์เลขหนึ่งลงไปแล้วได้การ์ดที่พาดหัวด้วยอีกเลขหนึ่ง จะงงว่าของใคร
+  const fields = viaProduction ? [['หมายเลขเครื่อง (S/N)', trace.serialNo], ['P/N', trace.partNo], ['Machine No.', trace.machineNo], ['ประเทศ', country]] : viaMachine ? [['หมายเลขเครื่อง (S/N)', trace.serialNo], ['P/N', trace.partNo], ['หมายเลขการผลิต', trace.productionNo], ['ประเทศ', country]] : [['P/N', trace.partNo], ['หมายเลขการผลิต', trace.productionNo], ['Import License', trace.importLicenseNo], ['Export License', trace.exportLicenseNo], ['Machine No.', trace.machineNo], ['ประเทศ', country]];
 
-  return <div className={`lo-trace lo-trace-${tone}`}>
-      <div className="lo-trace-head">
-        {/* ค้นด้วยเลขเครื่อง ให้เลขเครื่องเป็นตัวหลัก
-            เพราะนั่นคือสิ่งที่คนพิมพ์ลงไปและกำลังตามหาอยู่
-            ส่วน S/N ของกล่อง IT เป็นข้อมูลที่ระบบหามาให้ จึงเป็นบรรทัดรอง
+  const kindLabel = viaProduction ? 'หมายเลขการผลิต (IMEI)' : viaMachine ? 'Machine No.' : 'หมายเลขเครื่อง (S/N)';
 
-            ค้นด้วย S/N ตรง ๆ ก็ยังแสดง S/N เป็นตัวหลักเหมือนเดิม */}
-        <div>
-          <span className="lo-trace-label">{viaMachine ? 'Machine No' : 'หมายเลขเครื่อง (S/N)'}</span>
-          <span className="lo-trace-sn">{viaMachine || trace.serialNo}</span>
-          {viaMachine && <span className="lo-trace-parent">
-              <span className="lo-trace-parent-label">ของหมายเลขเครื่อง</span>
-              <span className="lo-trace-parent-no">{trace.serialNo}</span>
-            </span>}
-        </div>
-        <div className="lo-trace-days">
-          <span className="lo-trace-days-value">{daysText}</span>
-          <span className="lo-trace-days-status">{statusText}</span>
-        </div>
-      </div>
-
-      <dl className="lo-trace-grid">
-        {rows.map(([k, v]) => <div className="lo-trace-cell" key={k}>
-            <dt>{k}</dt>
-            <dd>{v || DASH}</dd>
-          </div>)}
-      </dl>
-
-      {trace.conflict && <div className="lo-trace-conflict">{trace.conflict}</div>}
-    </div>;
+  // เปลี่ยนค่าที่แสดงเงียบ ๆ ไม่ได้ ไม่งั้นคนที่เปิดไฟล์ทะเบียนเทียบอยู่จะงงว่าทำไมไม่ตรง
+  // บอกตรง ๆ ว่าเลขนี้มาจากแผนล่าสุด และทะเบียนยังเขียนอะไรไว้
+  return <>
+      <LookupLine kindLabel={kindLabel} code={viaProduction || viaMachine || trace.serialNo} fields={fields} />
+      {trace.countryChanged && <p className="lo-line-note">{trace.countryChanged}</p>}
+    </>;
 }
 
 // ---------------------------------------------------------------------------
-// การ์ดผลการค้นหาเลขใบอนุญาต
+// ผลการค้นด้วยเลขใบอนุญาต
 //
-// ใช้โครงเดียวกับการ์ดสืบ S/N เพราะคนถามคำถามเดียวกัน — "ใบนี้ใช้ใบนำออกเลขอะไร
-// ออกวันไหน เหลืออีกกี่วัน" ต่างแค่จุดตั้งต้นว่าพิมพ์เลขเครื่องหรือเลขใบลงไป
+// พิมพ์เลขใบนำเข้า → ตอบว่าใบนี้ออกไปด้วยใบนำออกเลขไหน พร้อมวันของใบนำเข้าเอง
+// พิมพ์เลขใบนำออก → ตอบว่าใบนี้มาจากใบนำเข้าใบไหน พร้อมวันของใบนำออกเอง
 //
-// ของที่การ์ดนี้มีเพิ่มคือยอด: สต็อก คงเหลือที่คนกรอก และจำนวนเครื่องจริงในระบบ
-// สามตัวนี้ควรสอดคล้องกัน ถ้าไม่ตรงจะขึ้นเตือนท้ายการ์ด
+// เลขใบนำออกที่ตอบเป็น "ใบล่าสุดที่ต่ออายุ" เสมอ แม้จะพิมพ์เลขรอบเก่าเข้ามา
 // ---------------------------------------------------------------------------
 
 function LicenseTraceCard({
@@ -300,129 +269,24 @@ function LicenseTraceCard({
 }) {
   if (!license) return null;
 
-  const days = typeof license.daysLeft === 'number' ? license.daysLeft : null;
-  const tone = days === null ? 'muted' : days < 0 ? 'bad' : days <= 15 ? 'warn' : 'ok';
-  const daysText = days === null ? '—' : days < 0 ? `เลยกำหนด ${Math.abs(days)} วัน` : `เหลือ ${days} วัน`;
-  const statusText = days === null ? 'ไม่มีวันหมดอายุ' : days < 0 ? 'หมดอายุแล้ว' : days <= 15 ? 'ใกล้หมดอายุ' : 'ปกติ';
-
-  // กรอกเลขใบนำออกมา หัวการ์ดต้องบอกว่าเป็นใบนำออก ไม่ใช่ทำเหมือนเขากรอกใบนำเข้า
-  // เลขที่ขึ้นหัวการ์ดคือเลขที่พิมพ์ค้นจริง ไม่ใช่ใบนำเข้าที่สังกัด เพราะนั่นมีแยกบอกแล้วด้านล่าง
   const isExportQuery = license.queryKind === 'export';
+  const branches = license.branches || [];
 
-  const multi = (license.branches?.length ?? 0) > 1;
+  // ใบนำเข้าใบเดียวแตกได้หลายประเทศ คนละเลขใบนำออก
+  // เขียนติดกันเฉย ๆ คนจะหยิบเลขของอีกประเทศไปใช้ จึงติดชื่อประเทศไว้กับเลขทุกตัว
+  const exportCell = !isExportQuery && branches.length > 1 ? <span className="lo-line-multi">
+        {branches.map(b => <span className="lo-line-multi-item" key={b.exportLicenseNo || b.country}>
+            {b.exportLicenseNo || DASH}
+            <i>{countryDisplay(b.country) || b.country}</i>
+          </span>)}
+      </span> : license.exportLicenseNo;
 
-  // ใบที่แตกหลายประเทศ เลขใบนำออกกับวันหมดอายุเล่าเป็นช่องเดียวไม่ได้
-  // ย้ายไปกางเป็นตารางสายด้านล่างแทน ช่องบนเหลือเฉพาะที่สรุปได้จริง
-  const rows = multi ? [['ประเทศ', license.country], ['ต่ออายุมาแล้ว', license.renewalCount > 0 ? `${license.renewalCount} ครั้ง` : 'ยังไม่เคยต่อ'], ['เลขอินวอยซ์นำเข้า', license.invoiceNo], ['เลขใบขนสินค้าขาเข้า', license.declarationNo], ['สต็อกใบนำออก', license.stock > 0 ? `${license.stock} เครื่อง` : DASH], ['คงเหลือ (ผู้ใช้กรอก)', license.hasRemain ? `${license.remain} เครื่อง` : 'ยังไม่ได้ระบุ'], ['จำนวน', license.machines > 0 ? `${license.machines} เครื่อง` : DASH], ['จ่ายแล้ว', license.machines > 0 ? `${license.issued} เครื่อง` : DASH], ['ยังไม่จ่าย', license.machines > 0 ? `${license.pending} เครื่อง` : DASH]] : [['Export License ล่าสุด', license.exportLicenseNo], ['Export License วันที่ออกใบอนุญาตล่าสุด', formatThaiDate(license.exportIssueDate)], ['Export License วันหมดอายุ', formatThaiDate(license.exportExpireAt)], ['ประเทศ', license.country], ['ต่ออายุมาแล้ว', license.renewalCount > 0 ? `${license.renewalCount} ครั้ง` : 'ยังไม่เคยต่อ'], ['เลขอินวอยซ์นำเข้า', license.invoiceNo], ['เลขใบขนสินค้าขาเข้า', license.declarationNo], ['สต็อกใบนำออก', license.stock > 0 ? `${license.stock} เครื่อง` : DASH], ['คงเหลือ (ผู้ใช้กรอก)', license.hasRemain ? `${license.remain} เครื่อง` : 'ยังไม่ได้ระบุ'], ['จำนวน', license.machines > 0 ? `${license.machines} เครื่อง` : DASH], ['จ่ายแล้ว', license.machines > 0 ? `${license.issued} เครื่อง` : DASH], ['ยังไม่จ่าย', license.machines > 0 ? `${license.pending} เครื่อง` : DASH]];
+  const country = countryDisplay(license.country) || license.country;
+  const qty = license.machines > 0 ? `${license.machines} เครื่อง` : license.stock > 0 ? `${license.stock} เครื่อง` : DASH;
 
-  return <div className={`lo-trace lo-trace-${tone}`}>
-      <div className="lo-trace-head">
-        <div>
-          <span className="lo-trace-label">{isExportQuery ? 'ใบนำออก' : 'ใบอนุญาตนำเข้า'}</span>
-          <span className="lo-trace-sn">{isExportQuery ? query || license.exportLicenseNo : license.importLicenseNo}</span>
-          {/* บอกว่าใบนำออกใบนี้มาจากใบนำเข้าใบไหน — บรรทัดเดียว
-              ของเดิมเลขใบเป็นตัวเล็กสีจางเท่าข้อความ จึงกลืนกันจนหาไม่เจอ
-              คงบรรทัดเดียวไว้ แต่ทำให้เลขใบเด่นกว่าคำนำหน้า */}
-          {isExportQuery && <span className="lo-trace-parent">
-              <span className="lo-trace-parent-label">มาจากใบนำเข้า</span>
-              <span className="lo-trace-parent-no">{license.importLicenseNo || DASH}</span>
-            </span>}
-        </div>
-        <div className="lo-trace-days">
-          <span className="lo-trace-days-value">{daysText}</span>
-          <span className="lo-trace-days-status">{statusText}</span>
-        </div>
-      </div>
+  const fields = isExportQuery ? [['Import License', license.importLicenseNo], ['วันที่ออกใบอนุญาต', formatThaiDate(license.exportIssueDate)], ['วันหมดอายุ', formatThaiDate(license.exportExpireAt)], ['จำนวน', qty], ['ประเทศ', country]] : [['Export License', exportCell], ['วันที่ออกใบอนุญาต', formatThaiDate(license.importIssueDate)], ['วันหมดอายุ', formatThaiDate(license.importExpireAt)], ['เลขอินวอยซ์นำเข้า', license.invoiceNo], ['จำนวน', qty], ['ประเทศ', country]];
 
-      <dl className="lo-trace-grid">
-        {rows.map(([k, v]) => <div className="lo-trace-cell" key={k}>
-            <dt>{k}</dt>
-            <dd>{v || DASH}</dd>
-          </div>)}
-      </dl>
-
-      {/* แต่ละประเทศเดินต่ออายุของตัวเอง คนละเลขใบ คนละวันหมดอายุ
-          รวมเป็นบรรทัดเดียวแล้วอ่านไม่ออกว่าสายไหนต้องรีบต่อ */}
-      {multi && <div className="lo-trace-branches">
-          <div className="lo-trace-branch lo-trace-branch-head">
-            <span>ประเทศ</span>
-            <span>Export License ล่าสุด</span>
-            <span>วันที่ออกใบ</span>
-            <span>วันหมดอายุ</span>
-            <span className="lo-trace-branch-num">สต็อก</span>
-            <span className="lo-trace-branch-num">คงเหลือ</span>
-          </div>
-          {license.branches.map(b => <div className="lo-trace-branch" key={b.exportLicenseNo || b.country}>
-              <span className="lo-trace-branch-country">{b.country || DASH}</span>
-              <span className="lo-trace-branch-no">{b.exportLicenseNo || DASH}</span>
-              <span>{formatThaiDate(b.issueDate) || DASH}</span>
-              <span className={typeof b.daysLeft === 'number' && b.daysLeft < 0 ? 'lo-trace-branch-late' : ''}>
-                {formatThaiDate(b.expireAt) || DASH}
-              </span>
-              <span className="lo-trace-branch-num">{b.stock}</span>
-              <span className="lo-trace-branch-num">{b.hasRemain ? b.remain : DASH}</span>
-            </div>)}
-        </div>}
-
-      {license.mismatch && <div className="lo-trace-conflict">{license.mismatch}</div>}
-    </div>;
-}
-
-function LicenseCloseModal({
-  target,
-  onClose,
-  onDone
-}) {
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-  if (!target) return null;
-  const remain = target.remain ?? 0;
-  async function confirm() {
-    if (saving) return;
-    setSaving(true);
-    try {
-      const res = await closeLicenseManually({
-        type: target.licenseType,
-        licenseNo: target.currentLicenseNo,
-        note: note.trim(),
-        remainAtClose: remain
-      });
-      toastSuccess(res?.message || 'ปิดใบอนุญาตแล้ว');
-      await onDone?.();
-      onClose?.();
-    } catch (err) {
-      toastError(err.message || 'ปิดใบไม่สำเร็จ');
-    } finally {
-      setSaving(false);
-    }
-  }
-  return <div className="wh-modal-overlay" onClick={onClose}>
-      <div className="wh-modal lo-close-modal" onClick={e => e.stopPropagation()}>
-        <h3 className="lo-close-modal-title">อนุมัติปิดใบนำออก</h3>
-
-        {/* เลขใบกับยอดค้างคือสองอย่างที่คนต้องอ่านก่อนตัดสินใจ
-            วางคู่กันในกรอบเดียว เพื่อให้เห็นพร้อมกันโดยไม่ต้องกวาดตาหา */}
-        <div className="lo-close-modal-card">
-          <span className="lo-close-modal-no">{target.currentLicenseNo}</span>
-          <span className="lo-close-modal-remain">
-            ยังมีของค้างอยู่ <strong>{remain}</strong> เครื่อง
-          </span>
-        </div>
-
-        <label className="lo-close-modal-label" htmlFor="lo-close-note">
-          เหตุผล
-        </label>
-        <input id="lo-close-note" className="lo-close-modal-input" type="text" value={note} onChange={e => setNote(e.target.value)} maxLength={255} autoFocus />
-        <div className="lo-close-modal-actions">
-          <button className="tsf-action-btn" onClick={onClose} disabled={saving}>
-            ยกเลิก
-          </button>
-          <button className="wh-issue-btn" onClick={confirm} disabled={saving}>
-            {saving ? 'กำลังบันทึก...' : 'ยืนยันปิดใบ'}
-          </button>
-        </div>
-      </div>
-    </div>;
+  return <LookupLine kindLabel={isExportQuery ? 'Export License' : 'Import License'} code={isExportQuery ? query || license.exportLicenseNo : license.importLicenseNo} fields={fields} />;
 }
 
 function LicenseDetailModal({
@@ -448,7 +312,7 @@ function LicenseDetailModal({
   // เครื่องที่จ่ายแล้วเป็นแค่หลักฐานย้อนหลัง ไม่ต้องรีบเห็น
   const shownSerials = useMemo(() => {
     const term = serialQ.trim().toLowerCase();
-    const list = term ? serials.filter(sr => [sr.serialNo, sr.partNo, sr.machineNo].some(v => String(v || '').toLowerCase().includes(term))) : serials;
+    const list = term ? serials.filter(sr => [sr.serialNo, sr.machineNo, sr.productionNo].some(v => String(v || '').toLowerCase().includes(term))) : serials;
     return [...list].sort((a, b) => Number(a.issued) - Number(b.issued));
   }, [serials, serialQ]);
 
@@ -506,13 +370,10 @@ function LicenseDetailModal({
   }, [target]);
   if (!target) return null;
   const detail = data?.detail || target;
-  const steps = data?.steps || [];
   const ledgerRows = Number(data?.ledgerRows ?? 0);
 
-  const chainRows = buildChainRows(steps);
 
   // ใบที่แบ่งโควต้าหลายประเทศ ตัวเลขสรุปใบเดียวเล่าได้ไม่ครบ ต้องกางรายประเทศ
-  const multiBranch = (detail.branches?.length ?? 0) > 1;
 
   // ไฟล์บัญชีหมายเลขเครื่องหลายไฟล์ไม่มีคอลัมน์วันที่ออกใบอนุญาต
   // เมื่อไม่มีวันที่ ระบบคำนวณวันหมดอายุไม่ได้ และไม่มีอะไรให้แจ้งเตือน
@@ -537,205 +398,36 @@ function LicenseDetailModal({
     }
   }
 
-  return <div className="wh-modal-overlay" onClick={onClose}>
-      <div className="wh-modal wh-detail-modal lo-detail-modal" onClick={e => e.stopPropagation()}>
-        <div className="wh-detail-header">
-          <span className="wh-detail-header-icon">
-            <DocumentTextIcon className="size-5" />
-          </span>
-          <div>
-            <h3 className="wh-modal-title">ใบอนุญาต</h3>
-            <span className="wh-detail-header-sub">
-              {LICENSE_TYPE_LABEL[detail.licenseType] || detail.licenseType}
-            </span>
-          </div>
-          <button type="button" className="wh-detail-close" onClick={onClose} aria-label="ปิด">
-            <XMarkIcon className="size-4" />
-          </button>
-        </div>
+  return <ModalShell title="รายละเอียดใบอนุญาตนำเข้า" subtitle="Import License Detail" icon={<DocumentTextIcon className="size-7" />} onClose={onClose}>
+      <div className="elp-form">
+        {loading && <p className="wh-empty-cell">กำลังโหลดข้อมูล...</p>}
+        {error && <p className="form-error elp-form-error" role="alert">{error}</p>}
 
-        {/* แบ่งเป็นสามกลุ่มตามสิ่งที่คนมาหา: ตัวใบ · อายุ · จำนวน
-            ของเดิมเรียงต่อกันรวดเดียว เลขใบปัจจุบันกับเลขใบต้นฉบับจึงอยู่คนละมุมจอ
-            ทั้งที่เป็นข้อมูลคู่กันที่คนเอามาเทียบกันบ่อยที่สุด */}
-        <div className="lo-detail-cols">
-        <div className="wh-detail-section lo-sec">
-          <div className="wh-detail-section-title">ใบอนุญาต</div>
-          <div className="wh-detail-grid lo-detail-grid">
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">เลขใบอนุญาตปัจจุบัน</span>
-              {/* ใบที่แบ่งโควต้าหลายประเทศไม่มี "ใบปัจจุบัน" ใบเดียว
-                  แต่ละประเทศถือใบนำออกของตัวเองคนละใบ ต้องบอกให้ครบ */}
-              {multiBranch ? <span className="wh-detail-value lo-current-list">
-                  {detail.branches.map((b, i) => <span className="lo-current-row" key={b.exportLicenseNo || i}>
-                      <span className="lo-current-country">{countryDisplay(b.country)}</span>
-                      <span className="mono">{b.exportLicenseNo || DASH}</span>
-                    </span>)}
-                </span> : <span className="wh-detail-value mono">{detail.currentLicenseNo || DASH}</span>}
-            </div>
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">เลขใบอนุญาตต้นฉบับ</span>
-              <span className="wh-detail-value mono">{detail.originalLicenseNo || DASH}</span>
-            </div>
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">ประเภทใบอนุญาต</span>
-              <span className="wh-detail-value">
-                {LICENSE_TYPE_LABEL[detail.licenseType] || detail.licenseType}
-              </span>
-            </div>
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">ประเทศ</span>
-              <span className="wh-detail-value">
-                {detail.country ? countryDisplay(detail.country) : DASH}
-              </span>
-            </div>
-          </div>
-        </div>
+        <section className="elp-panel">
+          <h4 className="elp-section-title">
+            <DocumentTextIcon className="size-5" /> ข้อมูลใบอนุญาต
+          </h4>
+          <dl className="elp-read">
+            <ReadRow label="เลขที่ใบอนุญาตนำเข้า">
+              <span className="elp-read-code elp-read-key">{detail.currentLicenseNo || DASH}</span>
+            </ReadRow>
+            <ReadRow label="ประเทศ">
+              <CountryTag country={detail.country} dash={DASH} />
+            </ReadRow>
+            <ReadRow label="วันที่ออกใบอนุญาต">{formatThaiDate(detail.issueDate) || DASH}</ReadRow>
+            <ReadRow label="วันหมดอายุ">{formatThaiDate(detail.expiryDate) || DASH}</ReadRow>
+            <ReadRow label="สถานะ">{statusBadge(detail.status, detail.daysLeft)}</ReadRow>
+            <ReadRow label="จำนวนเครื่อง">
+              {detail.items > 0 ? `${detail.items} เครื่อง` : detail.quota > 0 ? `${detail.quota} เครื่อง` : DASH}
+              {detail.completedItems > 0 && ` (เสร็จสิ้น ${detail.completedItems})`}
+            </ReadRow>
+          </dl>
+        </section>
 
-        <div className="wh-detail-section lo-sec">
-          <div className="wh-detail-section-title">อายุและการต่ออายุ</div>
-          <div className="wh-detail-grid lo-detail-grid">
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">สถานะปัจจุบัน</span>
-              <span className="wh-detail-value">{statusBadge(detail.status, detail.daysLeft)}</span>
-            </div>
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">วันหมดอายุปัจจุบัน</span>
-              <span className="wh-detail-value">
-                {formatThaiDate(detail.expiryDate)}
-                {/* วันที่ด้านบนคือสายที่ใกล้หมดที่สุด สายอื่นหมดคนละวัน */}
-                {multiBranch && <span className="lo-branch-note">
-                    {detail.branches.map(b => `${countryDisplay(b.country)} ${b.expireDate ? formatThaiDate(b.expireDate) : DASH}`).join(' · ')}
-                  </span>}
-              </span>
-            </div>
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">จำนวนครั้งที่ต่ออายุ</span>
-              <span className="wh-detail-value">
-                <strong>{detail.renewalCount ?? 0}</strong> ครั้ง
-                {/* แต่ละสายต่อไม่เท่ากัน ตัวเลขด้านบนคือสายที่ยาวที่สุด */}
-                {multiBranch && <span className="lo-branch-note">
-                    {detail.branches.map(b => `${countryDisplay(b.country)} ${b.renewalCount ?? 0}`).join(' · ')}
-                  </span>}
-              </span>
-            </div>
-            {detail.leadDate && <div className="wh-detail-item">
-              <span className="wh-detail-label">ครบกำหนดยื่นต่ออายุ</span>
-              <span className={'wh-detail-value' + (detail.leadDaysLeft < 0 ? ' lo-lead-over' : '')}>
-                {formatThaiDate(detail.leadDate)}
-                <span className="lo-lead-note">
-                  {detail.leadDaysLeft < 0 ? `เลยกำหนดยื่นมาแล้ว ${Math.abs(detail.leadDaysLeft)} วัน` : `ยื่นล่วงหน้า 15 วันทำการ · เหลือ ${detail.leadDaysLeft} วัน`}
-                </span>
-              </span>
-            </div>}
-          </div>
-        </div>
-
-        <div className="wh-detail-section lo-sec">
-          <div className="wh-detail-section-title">จำนวนเครื่อง</div>
-          <div className="wh-detail-grid lo-detail-grid">
-            <div className="wh-detail-item">
-              <span className="wh-detail-label">จำนวนเครื่อง</span>
-              <span className="wh-detail-value">
-                {detail.items > 0 ? <>
-                    <strong>{detail.items}</strong> เครื่อง
-                    {detail.completedItems > 0 && ` (เสร็จสิ้น ${detail.completedItems})`}
-                  </> : detail.quota > 0 ? <>
-                    <strong>{detail.quota}</strong> เครื่อง
-                  </> : DASH}
-              </span>
-            </div>
-
-            {/* ตัวเลขโควต้าจากชีต "ต่ออายุ" — มีเฉพาะใบที่อยู่ในตารางทะเบียน */}
-            {detail.hasLedger && <>
-              <div className="wh-detail-item">
-                <span className="wh-detail-label">ลำดับในชีตต่ออายุ</span>
-                <span className="wh-detail-value">{groupNoLabel(detail.groupNo) || DASH}</span>
-              </div>
-              <div className="wh-detail-item">
-                <span className="wh-detail-label">สต็อกใบอนุญาตส่งออก</span>
-                <span className="wh-detail-value">
-                  <strong>{detail.quota ?? 0}</strong> เครื่อง
-                </span>
-              </div>
-              <div className="wh-detail-item">
-                <span className="wh-detail-label">จำนวนคงเหลือ</span>
-                <span className={'wh-detail-value' + (detail.remain < 0 ? ' lo-remain-over' : '')}>
-                  <strong>{detail.remain ?? 0}</strong> เครื่อง
-                  {detail.remain < 0 && <span className="lo-done-count lo-remain-over">ใช้เกินโควต้า</span>}
-                  {/* คงเหลือเท่ากับสต็อก = ยังไม่เคยตัดของออกเลย ไม่ใช่ของค้างที่ขายไม่ออก */}
-                  {detail.untouchedStock && <span className="lo-flag-untouched">ยังไม่ได้นำของออก</span>}
-                </span>
-              </div>
-
-            </>}
-          </div>
-        </div>
-        </div>
-
-        {/* ใบนำเข้าใบเดียวแบ่งโควต้าออกหลายประเทศพร้อมกันได้
-            ยอดรวมอย่างเดียวไม่พอ ต้องเห็นว่าแต่ละประเทศได้เท่าไหร่
-            รายการนี้มีสี่ช่องต่อบรรทัด กว้างเกินคอลัมน์เดียว จึงแยกมาเต็มความกว้าง */}
-        {detail.hasLedger && detail.branches?.length > 1 && <div className="wh-detail-section lo-branch-section">
-            <div className="wh-detail-section-title">แบ่งตามประเทศ</div>
-            <div className="lo-branch-list">
-              {detail.branches.map((b, i) => <div className="lo-branch-row" key={b.exportLicenseNo || i}>
-                  <span className="lo-branch-country">{countryDisplay(b.country) || DASH}</span>
-                  <span className="lo-branch-no mono">{b.exportLicenseNo || DASH}</span>
-                  <span className="lo-branch-num">
-                    <strong>{b.remain ?? 0}</strong>
-                    <span className="lo-branch-unit">/ {b.stock ?? 0} เครื่อง</span>
-                  </span>
-                  {/* ช่อง REMAIN บอกว่าเหลือของบนใบนี้กี่เครื่อง — มีสามสถานะ ไม่ใช่สอง
-                      0 หรือติดลบ = ตัดออกหมดแล้ว
-                      เท่ากับ STOCK = ยังไม่เคยตัดออกเลย งานบนสายนี้ยังไม่เริ่ม
-                      ระหว่างกลาง    = ตัดไปบ้างแล้ว เหลือของขายไม่ออกค้างอยู่
-                      ของเดิมมีแค่สองสถานะ สายที่ยังไม่เริ่มจึงถูกเหมารวมเป็น "รายการคงค้าง" */}
-                  {(b.remain ?? 0) <= 0 ? <span className="lo-done-count">นำออกหมดแล้ว</span> : (b.stock ?? 0) > 0 && (b.remain ?? 0) >= (b.stock ?? 0) ? <span className="lo-flag-untouched">ยังไม่ได้นำของออก</span> : <span className="lo-done-count">รายการคงค้าง</span>}
-                </div>)}
-            </div>
-          </div>}
-
-        {/* ไม่มีวันหมดอายุ = ไฟล์ไม่มีวันที่ออกใบ — ให้กรอกเองได้ ไม่งั้นแจ้งเตือนไม่ทำงาน */}
-        {!detail.expiryDate && detail.items > 0 && <div className="lo-issue-date">
-            <span className="lo-issue-date-label">
-              ใบนี้ยังไม่มีวันหมดอายุ เพราะไฟล์ไม่มีวันที่ออกใบอนุญาต
-            </span>
-            <div className="lo-issue-date-row">
-              <div className="lo-issue-date-field">
-                <DatePickerField value={issueDate} onChange={setIssueDate} placeholder="— เลือกวันที่ออกใบ —" />
-              </div>
-              <button className="wh-issue-btn" onClick={saveIssueDate} disabled={!issueDate || savingDate}>
-                {savingDate ? 'กำลังบันทึก...' : 'บันทึกและคำนวณวันหมดอายุ'}
-              </button>
-            </div>
-            <span className="lo-issue-date-hint">
-              {detail.licenseType === 'IMPORT' ? 'ใบนำเข้า: วันหมดอายุ = วันที่ออกใบ + 6 เดือน' : 'ใบนำออก: วันหมดอายุ = วันที่ออกใบ + 1 เดือน'}
-            </span>
-          </div>}
-
-
-
-
-        {/* ใบที่ถูกปิดด้วยการอนุมัติ ต้องบอกให้ครบว่าใครปิด ตอนไหน และเพราะอะไร
-            เป็นการตัดสินใจของคน ไม่ใช่ผลจากตัวเลข จึงต้องตอบได้เสมอว่าใครรับผิดชอบ
-            เหตุผลที่กรอกตอนกดปิด ถ้าไม่เอามาแสดงตรงนี้ก็ไม่มีที่ไหนให้อ่านเลย */}
-        {detail.manualClosed && <div className="lo-closed-note">
-            <span className="lo-closed-note-title">ปิดใบด้วยการอนุมัติ</span>
-            <span className="lo-closed-note-meta">
-              {[detail.manualClosedBy && `โดย ${detail.manualClosedBy}`, detail.manualClosedAt && formatThaiDate(detail.manualClosedAt)].filter(Boolean).join(' · ') || 'ไม่มีข้อมูลผู้ปิด'}
-            </span>
-            <span className="lo-closed-note-reason">
-              {detail.manualCloseNote ? `เหตุผล: ${detail.manualCloseNote}` : 'ไม่ได้ระบุเหตุผลไว้'}
-            </span>
-          </div>}
-
-        <div className="wh-detail-divider" />
-
-        {/* เครื่องที่อยู่ใต้ใบนี้
-            ตารางหลักแสดงทีละใบอนุญาต ไม่มีที่ไหนบอกว่าใบหนึ่งคุมเครื่อง S/N อะไรบ้าง
-            และเหลือเครื่องไหนที่ยังไม่ได้จ่าย ซึ่งเป็นสิ่งที่ต้องรู้ก่อนตัดสินใจปิดใบ */}
-        <div className="wh-detail-section">
-          <span className="wh-detail-section-title">หมายเลขเครื่อง (IT Controller)</span>
+        <section className="elp-panel">
+          <h4 className="elp-section-title">
+            <CubeIcon className="size-5" /> หมายเลขเครื่อง (IT Controller)
+          </h4>
 
           {serialsLoading && <p className="wh-empty-cell">กำลังโหลด...</p>}
 
@@ -756,12 +448,6 @@ function LicenseDetailModal({
                 </span>
               </div>
 
-              {/* ยอดที่คนกรอกในทะเบียนควรตรงกับจำนวนเครื่องที่ยังไม่จ่าย
-                  ถ้าไม่ตรงคือสัญญาณว่าฝั่งใดฝั่งหนึ่งพลาด ต้องให้เห็นตรงนี้เลย */}
-              {typeof detail.remain === 'number' && detail.remain !== serialCounts.pending && <p className="lo-serial-warn">
-                  ผู้ใช้กรอกคงเหลือ {detail.remain} เครื่อง แต่ระบบนับได้ {serialCounts.pending} เครื่อง
-                </p>}
-
               {/* ช่องค้นหาในรายการ — ใบหนึ่งมีได้ถึง 135 เครื่อง
                   การไล่หาทีละแถวในกรอบที่เลื่อนได้คือสิ่งที่คนทำไม่ไหว */}
               {serials.length > 12 && <input className="lo-serial-search" type="text" placeholder="ค้นหาในรายการนี้" value={serialQ} onChange={e => setSerialQ(e.target.value)} />}
@@ -770,13 +456,17 @@ function LicenseDetailModal({
                 <div className="lo-serial-row lo-serial-head">
                   <span>#</span>
                   <span>หมายเลขเครื่อง</span>
-                  <span>P/N</span>
+                  <span>หมายเลขการผลิต</span>
                   <span className="lo-serial-state">สถานะ</span>
                 </div>
                 {shownSerials.map((sr, i) => <div className={'lo-serial-row' + (sr.issued ? ' is-issued' : '')} key={sr.serialNo}>
                     <span className="lo-serial-idx">{i + 1}</span>
                     <span className="lo-serial-no">{sr.serialNo}</span>
-                    <span className="lo-serial-meta">{sr.partNo || DASH}</span>
+
+                    {/* เครื่องที่ยังไม่ได้กรอกหมายเลขการผลิตขึ้นขีด ไม่ใช่ช่องว่าง
+                        จะได้แยกออกว่า "ไม่มีข้อมูล" กับ "คอลัมน์เลื่อนไปผิดช่อง" */}
+                    <span className="lo-serial-prod">{sr.productionNo || DASH}</span>
+
                     <span className="lo-serial-state">
                       {sr.issued ? <>
                           <span className="lo-serial-chip is-done">จ่ายแล้ว</span>
@@ -789,170 +479,158 @@ function LicenseDetailModal({
                   </div>}
               </div>
             </>}
-        </div>
+        </section>
 
-        <div className="wh-detail-divider" />
-
-        <div className="wh-detail-section lo-chain-section">
-          <span className="wh-detail-section-title">
-            <ArrowPathIcon className="size-4" /> ประวัติการต่ออายุ
-          </span>
-
-          {loading && <p className="wh-empty-cell">กำลังโหลด...</p>}
-          {error && <p className="form-error">{error}</p>}
-
-          {/* STOCK / คงเหลือ อยู่ในชีตต่ออายุ ไม่ได้อยู่ในประวัติการต่ออายุ
-              ถ้าขึ้นขีดทั้งตาราง ต้องแยกให้ออกว่าเป็นเพราะตารางทะเบียนว่าง
-              หรือเป็นเพราะใบชุดนี้ไม่มีในตารางทะเบียน — บอกสาเหตุไปเลย ไม่ให้เดาเอง */}
-          {!loading && !error && steps.length > 0 && !steps.some(s => s.hasLedger) && <p className="lo-steps-hint">
-              {ledgerRows === 0 ? 'ยังไม่มีข้อมูลชีตต่ออายุในระบบเลย (ตารางทะเบียน 0 แถว) — อัปโหลดไฟล์อีกครั้ง แล้ว สต็อกใบอนุญาตส่งออก และคงเหลือจะขึ้นตัวเลข' : `ตารางทะเบียนมี ${ledgerRows} แถว แต่ไม่พบเลขใบชุดนี้อยู่ในนั้น — ตรวจว่าไฟล์ที่อัปล่าสุดมีใบเหล่านี้อยู่ในชีตต่ออายุหรือไม่`}
-            </p>}
-
-          {!loading && !error && <div className="wh-table-card lo-chain-scroll">
-              <table className="wh-table">
-                <thead>
-                  <tr>
-                    <th>ครั้ง</th>
-                    <th>ประเทศ</th>
-                    <th>เลขใบเดิม</th>
-                    <th>เลขใบใหม่</th>
-                    <th>วันที่ต่ออายุ</th>
-                    <th>วันหมดอายุใหม่</th>
-                    <th className="lo-th-num">สต็อกใบอนุญาตส่งออก</th>
-                    <th className="lo-th-num">คงเหลือ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chainRows.map(({ step: s, groupStart, sameAsPrev }, i) => s.isNote ?
-                  /* แถวที่ผู้ใช้จดข้อความแทรกไว้ในไฟล์ — ไม่ใช่การต่ออายุ แต่ต้องเห็น */
-                  <tr key={i} className="lo-note-row">
-                      <td className="wh-cell-head">หมายเหตุ</td>
-                      <td colSpan={7}>{s.note}</td>
-                    </tr> : <tr key={i} className={groupStart ? 'lo-chain-group-start' : undefined}>
-                      <td className="wh-cell-head">{s.round === 0 ? 'ต้นฉบับ' : s.round}</td>
-                      {/* ใบนำเข้าใบเดียวแบ่งโควต้าได้หลายประเทศ แต่ละประเทศเดินต่ออายุของตัวเอง
-                          ประวัติจึงมีใบของสองประเทศปนกัน ต้องบอกว่าแถวไหนของประเทศไหน
-                          ไม่งั้นตัวเลขสต็อก/คงเหลือ อ่านไม่ออกว่าเป็นของใคร */}
-                      <td className={sameAsPrev ? 'lo-chain-country-repeat' : 'lo-chain-country'}>
-                        {s.country ? countryDisplay(s.country) : DASH}
-                      </td>
-                      <td className="il-mono">{s.oldLicenseNo || DASH}</td>
-                      <td className="il-mono">{s.newLicenseNo || DASH}</td>
-                      <td>{s.renewalDate ? formatThaiDate(s.renewalDate) : DASH}</td>
-                      <td>{s.expireDate ? formatThaiDate(s.expireDate) : DASH}</td>
-                      <td className="lo-cell-num">{s.hasLedger ? s.stock : DASH}</td>
-                      <td className={'lo-cell-num' + (s.hasLedger && s.remain < 0 ? ' lo-remain-over' : '')}>
-                        {s.hasLedger ? s.remain : DASH}
-                      </td>
-                    </tr>)}
-                  {chainRows.length === 0 && <tr>
-                      <td colSpan={8} className="wh-empty-cell">
-                        ยังไม่มีประวัติการต่ออายุของใบนี้
-                      </td>
-                    </tr>}
-                </tbody>
-              </table>
-            </div>}
-        </div>
-
-        <div className="wh-modal-actions">
-          <button className="wh-modal-cancel" onClick={onClose}>
-            ปิด
+        <div className="elp-modal-actions">
+          <button type="button" className="elp-btn-cancel" onClick={onClose}>
+            <XMarkIcon className="size-5" /> ปิด
           </button>
         </div>
       </div>
-    </div>;
-}
-
-// ---------------------------------------------------------------------------
-// ล้างข้อมูลทั้งหมด — เลือกก่อนว่าจะล้างฝั่งไหน แล้วค่อยยืนยันอีกชั้น
-//
-// เป็นงานที่กู้คืนไม่ได้ จึงบังคับให้เลือกขอบเขตอย่างชัดเจน
-// ไม่ทำเป็นปุ่มเดียวกดแล้วลบทันที
-// ---------------------------------------------------------------------------
-function ClearDataModal({
-  open,
-  busy,
-  onClose,
-  onClear
-}) {
-  const [scope, setScope] = useState(CLEAR_SCOPE.IMPORT);
-  if (!open) return null;
-  const active = CLEAR_SCOPE_OPTIONS.find(o => o.value === scope);
-  return <div className="wh-modal-overlay" onClick={busy ? undefined : onClose}>
-      <div className="wh-modal wh-detail-modal lo-clear-modal" onClick={e => e.stopPropagation()}>
-        <button type="button" className="wh-detail-close" onClick={onClose} aria-label="ปิด" disabled={busy}>
-          <XMarkIcon className="size-4" />
-        </button>
-
-        <div className="wh-detail-header">
-          <span className="wh-detail-header-icon lo-clear-icon">
-            <TrashIcon className="size-5" />
-          </span>
-          <div>
-            <h3 className="wh-modal-title">ลบข้อมูลใบอนุญาต</h3>
-          </div>
-        </div>
-
-        <div className="lo-clear-options">
-          {CLEAR_SCOPE_OPTIONS.map(o => <button key={o.value} type="button" className={'lo-clear-option' + (o.value === scope ? ' lo-clear-option-active' : '')} onClick={() => setScope(o.value)} disabled={busy}>
-              <span className="lo-clear-option-radio" aria-hidden="true" />
-              <span className="lo-clear-option-text">
-                <span className="lo-clear-option-label">
-                  {o.label}
-                </span>
-              </span>
-            </button>)}
-        </div>
-
-        <div className="wh-modal-actions">
-          <button className="wh-modal-cancel" onClick={onClose} disabled={busy}>
-            ยกเลิก
-          </button>
-          <button className="tsf-action-btn lo-clear-confirm" onClick={() => onClear(active)} disabled={busy}>
-            <TrashIcon className="size-4" />
-            {busy ? 'กำลังลบ...' : 'ลบข้อมูล'}
-          </button>
-        </div>
-      </div>
-    </div>;
+    </ModalShell>;
 }
 
 // ---------------------------------------------------------------------------
 // หน้าหลัก
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// แท็บหลักของหน้า LOG — 4 ส่วนตามที่ออกแบบไว้
+//
+// แท็บใบอนุญาตนำเข้าคือทุกอย่างที่หน้านี้เคยมี (อัปโหลด สรุป ตรวจสอบ ตาราง)
+// ไม่ได้ย้ายหรือตัดอะไรออก แค่ย้ายมาอยู่ใต้แท็บ
+//
+// ประวัติการต่ออายุไม่ได้เป็นแท็บของตัวเองแล้ว ย้ายไปอยู่ในหน้าต่างรายละเอียด
+// ของใบนั้น ๆ เพราะคนเปิดมาดูใบไหน ก็อยากรู้ประวัติของใบนั้น ไม่ใช่ของทั้งระบบ
+// ---------------------------------------------------------------------------
+
+const LOG_TABS = [{
+  key: 'import',
+  label: 'ใบอนุญาตนำเข้า',
+  en: 'Import License',
+  icon: <ArrowDownTrayIcon className="size-5 log-tab-icon" />,
+  headIcon: <ArrowDownTrayIcon className="size-5" />
+}, {
+  key: 'export',
+  label: 'ใบอนุญาตนำออก',
+  en: 'Export License',
+  icon: <ReceiptPercentIcon className="size-5 log-tab-icon" />,
+  headIcon: <ReceiptPercentIcon className="size-5" />
+}];
+// สามทางเข้าของกล่อง "ตรวจสอบและใช้งานใบอนุญาตนำออก"
+//
+// เรียงตามเลขที่คนมีอยู่ในมือตอนเปิดหน้านี้ ไม่ใช่ตามลำดับงาน
+// เลขใบนำเข้าเป็นตัวตั้งต้นของทุกอย่างในระบบ จึงอยู่ทางแรก
+const LOOKUP_MODES = [{
+  key: 'import',
+  label: 'ค้นจากใบอนุญาตนำเข้า',
+  icon: <DocumentTextIcon className="size-5" />
+}, {
+  key: 'country',
+  label: 'เลือกประเทศปลายทาง',
+  icon: <GlobeAltIcon className="size-5" />
+}, {
+  key: 'serial',
+  label: 'ค้นจากหมายเลขเครื่อง',
+  icon: <MagnifyingGlassIcon className="size-5" />
+}];
+
+// codeSame: เทียบเลขใบแบบไม่สนขีดกับเว้นวรรค เหมือนที่ backend เทียบ
+const codeSame = (a, b) => {
+  const key = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const ka = key(a);
+  return ka !== '' && ka === key(b);
+};
+
 export default function LicenseOverviewPage() {
+  const [mainTab, setMainTab] = useState('import');
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
+
+  // ตัวเลขบนการ์ดนับจากแถวที่อยู่ในตารางจริง ไม่ใช่ยอดรวมจาก backend
+  //
+  // backend นับรวมใบนำออกด้วย แต่ตารางนี้กรองเหลือเฉพาะใบนำเข้าแล้ว
+  // ใช้ยอดรวมจึงได้ "หมดอายุแล้ว 8" ทั้งที่ทุกแถวในตารางขึ้นปกติ
+  // นับเองจากแถวที่แสดงอยู่ ตัวเลขกับตารางจะตรงกันเสมอ
+  const importStats = useMemo(() => {
+    const out = { total: rows.length, nearExpiry: 0, expired: 0 };
+    for (const r of rows) {
+      if (r.status === 'EXPIRING') out.nearExpiry++;
+      else if (r.status === 'EXPIRED') out.expired++;
+    }
+    return out;
+  }, [rows]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [typeFilter, setTypeFilter] = useState(TYPE_FILTER_ALL);
   const [statusFilter, setStatusFilter] = useState(STATUS_FILTER_ALL);
   const [search, setSearch] = useState('');
-  // ผลการสืบ S/N — ยิงเฉพาะตอนที่คำค้นดูเหมือนหมายเลขเครื่อง (ตัวเลขล้วน 8 หลักขึ้นไป)
-  // ไม่ยิงทุกครั้งที่พิมพ์ เพราะคนส่วนใหญ่ค้นเลขใบอนุญาตซึ่งมีตัวอักษรนำ
-  // ช่อง "ดูข้อมูลใบเดียว" แยกจากช่องกรองตาราง — คนละงานกัน
+  // ผลการสืบ S/N — ช่อง "ดูข้อมูลใบเดียว" แยกจากช่องกรองตาราง คนละงานกัน
   const [lookupQ, setLookupQ] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [trace, setTrace] = useState(null);
   const [licTrace, setLicTrace] = useState(null);
   const [traceMiss, setTraceMiss] = useState(false);
   const [viaMachine, setViaMachine] = useState('');
+  const [viaProduction, setViaProduction] = useState('');
+
+  // ---------------------------------------------------------------------------
+  // เลือกประเทศปลายทาง → เลือกใบอนุญาตนำออก
+  //
+  // ใบนำเข้า 1 ใบแบ่งโควต้าได้หลายประเทศ แต่ละประเทศมีเลขใบนำออกของตัวเอง
+  // ถ้าให้พิมพ์เลขใบนำออกเองอย่างเดียว คนหยิบเลขของอีกประเทศไปใช้ได้โดยไม่รู้ตัว
+  // บังคับเลือกประเทศก่อนเสมอ ตัวเลือกใบนำออกขั้นที่สองจึงกรองเหลือเฉพาะ
+  // ประเทศที่เลือกไว้ หยิบผิดประเทศไม่ได้ตั้งแต่ต้นทาง
+  const [licGroups, setLicGroups] = useState([]);
+  const [licGroupsLoading, setLicGroupsLoading] = useState(false);
+
+  // ตัวนับสั่งโหลดชีตต่ออายุใหม่ — ขยับเมื่อมีใบนำออกเพิ่มเข้ามาระหว่างอยู่หน้านี้
+  // ไม่มีตัวนี้ ตัวเลือกใบนำเข้าจะยังเป็นชุดเดิมจนกว่าจะสลับแท็บหรือรีเฟรชหน้า
+  const [licReload, setLicReload] = useState(0);
+  const [addingImport, setAddingImport] = useState(false);
+  const [lookupMode, setLookupMode] = useState('import');
+  const [pickImport, setPickImport] = useState('');
+  const [pickCountry, setPickCountry] = useState('');
+  const [pickExport, setPickExport] = useState('');
+  const [pickTrace, setPickTrace] = useState(null);
+  const [pickLoading, setPickLoading] = useState(false);
+  const [pickMiss, setPickMiss] = useState(false);
+
   const [country, setCountry] = useState(COUNTRY_ALL);
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [detailTarget, setDetailTarget] = useState(null);
-  const [closeTarget, setCloseTarget] = useState(null);
+  const [closingKey, setClosingKey] = useState(null);
   const [reopening, setReopening] = useState(false);
   const [deletingKey, setDeletingKey] = useState(null);
-  const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [sources, setSources] = useState(null);
-  const [exportPeriod, setExportPeriod] = useState('all');
-  const [exportAnchor, setExportAnchor] = useState('');
-  const [exportType, setExportType] = useState('ALL');
-  const [exporting, setExporting] = useState(false);
+  // กดเสร็จสิ้น — เปลี่ยนสถานะทันที ไม่ถามซ้ำ
+  //
+  // ไม่ต้องมีกล่องยืนยัน เพราะการปิดใบไม่ได้ลบอะไร ไม่แตะ REMAIN และไม่แตะข้อมูล
+  // เครื่องรายตัว เป็นแค่การบันทึกว่าคนตัดสินใจปิดงานใบนี้ กดพลาดก็กดยกเลิกปิดใบ
+  // ได้ทันทีจากแถวเดียวกัน การถามซ้ำจึงเป็นการขวางงานโดยไม่ได้กันอะไรเลย
+  async function closeRow(r) {
+    const key = `${r.licenseType}-${r.currentLicenseNo}`;
+    if (closingKey) return;
+    setClosingKey(key);
+    try {
+      const res = await closeLicenseManually({
+        type: r.licenseType,
+        licenseNo: r.currentLicenseNo,
+        note: '',
+        // ยอดคงเหลือตอนกด เก็บไว้เป็นหลักฐานว่าปิดทั้งที่ของค้างอยู่เท่าไร
+        remainAtClose: r.remain ?? 0
+      });
+      toastSuccess(res?.message || 'ปิดใบอนุญาตแล้ว');
+      await load();
+    } catch (err) {
+      toastError(err.message || 'ปิดใบไม่สำเร็จ');
+    } finally {
+      setClosingKey(null);
+    }
+  }
+
   // ยกเลิกการปิดใบ — ทำจากแถวได้เลย ไม่ต้องเปิดกล่องยืนยัน
   // เพราะเป็นการ "ถอยกลับ" ซึ่งไม่ทำให้ข้อมูลหาย ต่างจากการกดปิด
   async function reopenRow(r) {
@@ -963,7 +641,7 @@ export default function LicenseOverviewPage() {
         type: r.licenseType,
         licenseNo: r.currentLicenseNo
       });
-      toastSuccess(res?.message || 'เปิดใบกลับมาแล้ว');
+      toastSuccess(res?.message || 'ยกเลิกปิดใบอนุญาต');
       await load();
     } catch (err) {
       toastError(err.message || 'ยกเลิกไม่สำเร็จ');
@@ -977,7 +655,9 @@ export default function LicenseOverviewPage() {
     setLoadError('');
     try {
       const overview = await getLicenseOverview();
-      setRows(overview?.rows || []);
+      // แท็บนี้คือ "ใบอนุญาตนำเข้า" คอลัมน์จึงชื่อเลขใบอนุญาตนำเข้า
+      // ถ้าปล่อยใบนำออกปนมาด้วย ชื่อคอลัมน์จะโกหก — ใบนำออกอยู่แท็บของตัวเองแล้ว
+      setRows((overview?.rows || []).filter(r => r.licenseType === 'IMPORT'));
       setSummary(overview?.summary || null);
       setSources(overview?.sources || null);
     } catch (err) {
@@ -995,12 +675,20 @@ export default function LicenseOverviewPage() {
 
   useEffect(() => {
     const q = lookupQ.trim();
-    // ยิงเฉพาะคำค้นที่ยาวพอจะเป็นเลขเครื่องหรือเลขใบ
-    if (q.length < 8) {
+
+    // ขั้นต่ำ 2 ตัว — ของเดิมตั้งไว้ 8 ตัวโดยเดาว่าเลขเครื่องยาวเสมอ
+    // แต่ในระบบมีเครื่องที่เลขสั้นกว่านั้นจริง เช่น IO12 YN13 พิมพ์ลงไปแล้ว
+    // ระบบเงียบ ไม่ขึ้นทั้งผลและข้อความว่าไม่พบ เหมือนช่องค้นหาเสีย
+    //
+    // ยิงสั้นได้ไม่เปลือง เพราะฝั่ง backend จับแบบตรงตัวหลัง normalize
+    // ไม่ได้จับแบบขึ้นต้นด้วย คำค้นสั้นจึงไม่ลากผลทั้งกองกลับมา
+    // และยังหน่วง 350ms รอพิมพ์จบอยู่เหมือนเดิม
+    if (q.length < 2) {
       setTrace(null);
       setLicTrace(null);
       setTraceMiss(false);
       setViaMachine('');
+      setViaProduction('');
       setLookupLoading(false);
       return;
     }
@@ -1015,6 +703,7 @@ export default function LicenseOverviewPage() {
         // ค้นด้วยเลขเครื่องแล้วระบบย้อนไปหา S/N ให้ — บอกผู้ใช้ด้วยว่ามาจากเครื่องไหน
         // ไม่งั้นพิมพ์ MC# ลงไปแล้วได้การ์ด S/N กลับมา จะงงว่าเลขนี้มาจากไหน
         setViaMachine(res?.viaMachine || '');
+        setViaProduction(res?.viaProduction || '');
         setLicTrace(res?.kind === 'license' ? res.license : null);
         setTraceMiss(false);
       } catch {
@@ -1022,6 +711,7 @@ export default function LicenseOverviewPage() {
         setTrace(null);
         setLicTrace(null);
         setViaMachine('');
+        setViaProduction('');
         setTraceMiss(true);
       } finally {
         if (alive) setLookupLoading(false);
@@ -1033,15 +723,223 @@ export default function LicenseOverviewPage() {
     };
   }, [lookupQ]);
 
+  // โหลดทะเบียนใบอนุญาต (ชีตต่ออายุ) มาเท่าที่ต้องใช้สร้างตัวเลือก "ประเทศ → ใบนำออก"
+  // ใช้ชุดเดียวกับที่แท็บใบนำออกอ่านอยู่แล้ว (groupLicenseRenewals ฝั่ง backend
+  // แยกสายประเทศของใบนำเข้าแต่ละใบไว้ให้พร้อม พร้อมเลขใบนำออกล่าสุดของแต่ละสาย)
+  // โหลดเฉพาะตอนเปิดแท็บใบนำออก ไม่ต้องยิงถ้าคนยังไม่ได้มาใช้งานส่วนนี้
+  useEffect(() => {
+    if (mainTab !== 'export') return;
+    let cancelled = false;
+    (async () => {
+      setLicGroupsLoading(true);
+      try {
+        const data = await getImportLicenseOptions();
+        if (!cancelled) setLicGroups(Array.isArray(data?.groups) ? data.groups : []);
+      } catch {
+        if (!cancelled) setLicGroups([]);
+      } finally {
+        if (!cancelled) setLicGroupsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mainTab, licReload]);
+
+  // สายประเทศทั้งหมด จากทุกใบนำเข้า — เอาเฉพาะสายที่ออกใบนำออกแล้วจริง ๆ
+  // สายที่ยังไม่ออกใบ (NO_LICENSE) ไม่มีเลขให้เลือก จึงตัดทิ้งตั้งแต่ขั้นนี้
+  //
+  // เก็บวันที่กับยอดคงเหลือมาด้วย เพราะการ์ดที่กางใบนำออกของใบนำเข้าใบเดียว
+  // ต้องตอบได้ในแวบเดียวว่าฉบับไหนยังใช้ได้และเหลือของเท่าไหร่
+  // ถ้าโชว์แค่เลขใบ คนต้องกดเข้าไปดูทีละฉบับเพื่อจะรู้ว่าควรใช้ฉบับไหน
+  const exportBranches = useMemo(() => {
+    const list = [];
+    for (const g of licGroups) {
+      for (const b of g.branches || []) {
+        const exportNo = String(b.latestExportNo || '').trim();
+        if (!exportNo) continue;
+        list.push({
+          importLicenseNo: g.importLicenseNo,
+          country: b.country,
+          exportLicenseNo: exportNo,
+          status: b.status,
+          daysLeft: b.daysLeft,
+          issueDate: b.latestIssue,
+          expireDate: b.latestExpire,
+          stock: b.stock || 0,
+          remain: b.remain || 0,
+
+          // จำนวนเครื่องที่ลงทะเบียนไว้ของประเทศนี้ — ตัวเลขจากทะเบียนเครื่องจริง
+          machines: b.machines || 0
+        });
+      }
+    }
+    return list;
+  }, [licGroups]);
+
+  // ทางที่ 1: ตัวเลือกใบนำเข้า — ติดประเทศปลายทางกับจำนวนเครื่องไว้ท้ายตัวเลือก
+  //
+  // สร้างจาก licGroups ตรง ๆ ไม่ใช่จาก exportBranches เพราะใบนำเข้าต้องเลือกได้
+  // ตั้งแต่เพิ่งอัปไฟล์หรือเพิ่งกรอกฟอร์ม ซึ่งเป็นตอนที่ยังไม่มีใบนำออกสักใบ
+  // (ใบนำออกเกิดจากฟอร์มเพิ่มใบอนุญาตนำออกทางเดียว ไม่ได้เกิดเองตอนนำเข้า)
+  //
+  // ถ้าบังคับว่าต้องมีใบนำออกก่อนถึงจะขึ้น คนที่เพิ่งนำเข้าของมาจะเปิดช่องนี้
+  // แล้วเจอรายการว่าง ทั้งที่ใบนำเข้าอยู่ในระบบแล้ว
+  const pickImportOptions = useMemo(() => {
+    const list = [];
+    for (const g of licGroups) {
+      const no = String(g.importLicenseNo || '').trim();
+      if (!no) continue;
+      list.push({
+        no,
+        branches: (g.branches || []).filter(b => (b.machines || 0) > 0 || String(b.latestExportNo || '').trim())
+      });
+    }
+    return list.sort((a, b) => a.no.localeCompare(b.no)).map(({ no, branches }) => ({
+      value: no,
+      label: no,
+      suffix: <span className={`lo-pick-count ${branches.length > 1 ? 'is-multi' : ''}`}>
+          {branches.map(b => {
+          const n = b.machines || 0;
+          const name = countryDisplay(b.country) || b.country || 'ไม่ระบุประเทศ';
+          return n > 0 ? `${name} ${n} เครื่อง` : name;
+        }).join(' · ')}
+        </span>
+    }));
+  }, [licGroups]);
+
+  // ใบนำออกทุกฉบับใต้ใบนำเข้าที่เลือกไว้ — เรียงตามชื่อประเทศให้ลำดับคงที่
+  const importBranches = useMemo(() => {
+    if (!pickImport) return [];
+    const name = b => countryDisplay(b.country) || String(b.country || '');
+    return exportBranches.filter(b => codeSame(b.importLicenseNo, pickImport)).sort((a, b) => name(a).localeCompare(name(b)));
+  }, [exportBranches, pickImport]);
+
+  // ขั้นที่ 1: ตัวเลือกประเทศปลายทาง — นับจำนวนใบนำออกที่มีของแต่ละประเทศกำกับไว้ด้วย
+  const pickCountryOptions = useMemo(() => {
+    const counts = new Map();
+    for (const b of exportBranches) {
+      const key = countryKey(b.country);
+      if (key === COUNTRY_NONE) continue;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => countryLabel(a[0]).localeCompare(countryLabel(b[0]))).map(([key, n]) => ({
+      value: key,
+      label: <span className="lo-pick-option">
+          <CountryFlag country={key} />
+          <span className="lo-pick-option-text">{countryLabel(key)}</span>
+        </span>,
+      suffix: <span className="lo-pick-count">{n} ใบ</span>
+    }));
+  }, [exportBranches]);
+
+  // ขั้นที่ 2: ตัวเลือกใบนำออก — กรองเหลือเฉพาะประเทศที่เลือกไว้ในขั้นที่ 1 เท่านั้น
+  // ใบนำเข้าใบเดียวกันอาจมีมากกว่าหนึ่งใบนำออกในประเทศเดียวกันไม่ได้ (คนละสาย)
+  // แต่ใบนำเข้าคนละใบอาจส่งไปประเทศเดียวกันได้ จึงติดเลขใบนำเข้าไว้ท้ายตัวเลือกเสมอ
+  const pickExportOptions = useMemo(() => {
+    if (!pickCountry) return [];
+    return exportBranches.filter(b => countryKey(b.country) === pickCountry).sort((a, b) => a.exportLicenseNo.localeCompare(b.exportLicenseNo)).map(b => ({
+      value: b.exportLicenseNo,
+      label: b.exportLicenseNo,
+      suffix: <span className="lo-pick-suffix">นำเข้า {b.importLicenseNo}</span>
+    }));
+  }, [exportBranches, pickCountry]);
+
+  // เลือกประเทศใหม่ — เลขใบนำออกที่เคยเลือกไว้อาจเป็นของประเทศเดิมที่ไม่เลือกแล้ว
+  // ล้างทิ้งเสมอ บังคับให้เลือกใหม่จากรายการที่กรองแล้ว กันไม่ให้ค้างเลขผิดประเทศ
+  function choosePickCountry(key) {
+    setPickCountry(key);
+    setPickExport('');
+    setPickTrace(null);
+    setPickMiss(false);
+  }
+
+  // เลือกใบนำเข้าใบใหม่ — ยังไม่เลือกใบนำออกให้เอง แม้ใบนั้นจะมีฉบับเดียว
+  //
+  // ตั้งใจให้คนต้องกดการ์ดเอง เพราะประเด็นของหน้านี้คือ "หยิบให้ตรงประเทศ"
+  // ถ้าเด้งรายละเอียดขึ้นมาเองตั้งแต่ยังไม่ได้เลือก คนจะเคยชินกับการอ่านผลแรกที่เห็น
+  // แล้ววันที่ใบนั้นแตกเป็นสองประเทศ เขาก็จะอ่านฉบับแรกเหมือนเดิมโดยไม่ทันสังเกต
+  function choosePickImport(no) {
+    setPickImport(no);
+    setPickExport('');
+    setPickTrace(null);
+    setPickMiss(false);
+  }
+  function clearPick() {
+    setPickImport('');
+    setPickCountry('');
+    setPickExport('');
+    setPickTrace(null);
+    setPickMiss(false);
+  }
+
+  // สลับวิธีค้น = เริ่มใหม่ทั้งหมด
+  //
+  // ถ้าปล่อยค่าเดิมค้างไว้ คนจะกดมาอีกแท็บแล้วเจอคำตอบของแท็บก่อนหน้ารออยู่
+  // แล้วเข้าใจว่าเป็นผลของสิ่งที่ตัวเองเพิ่งกด ทั้งที่ยังไม่ได้กรอกอะไรในแท็บนี้เลย
+  useEffect(() => {
+    setPickImport('');
+    setPickCountry('');
+    setPickExport('');
+    setPickTrace(null);
+    setPickMiss(false);
+    setLookupQ('');
+  }, [lookupMode]);
+
+  // เลือกใบนำออกแล้ว — ดึงรายละเอียดเต็มมาแสดงเป็นการ์ดตรวจสอบข้อมูลเดียวกับช่องค้นหา
+  useEffect(() => {
+    if (!pickExport) {
+      setPickTrace(null);
+      setPickMiss(false);
+      return;
+    }
+    let alive = true;
+    setPickLoading(true);
+    (async () => {
+      try {
+        const res = await lookupTrace(pickExport);
+        if (!alive) return;
+        setPickTrace(res?.kind === 'license' ? res.license : null);
+        setPickMiss(res?.kind !== 'license');
+      } catch {
+        if (!alive) return;
+        setPickTrace(null);
+        setPickMiss(true);
+      } finally {
+        if (alive) setPickLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [pickExport]);
+
   // กรองฝั่ง client เพื่อให้สลับแท็บได้ทันทีโดยไม่ต้องยิง API ใหม่
   const filtered = useMemo(() => {
     // ตัวกรองทั้งสามชั้นทำงานร่วมกัน: ประเภทใบ + สถานะ + ประเทศ
     let list = rows.filter(r => matchTypeFilter(r, typeFilter) && matchStatusFilter(r, statusFilter) && matchCountryFilter(r, country));
     const term = search.trim().toLowerCase();
     if (term) {
-      list = list.filter(r => [r.currentLicenseNo, r.originalLicenseNo, r.country, r.model, ...(r.previousLicenseNos || [])].some(v => String(v || '').toLowerCase().includes(term)));
+      list = list.filter(r => [r.currentLicenseNo, r.originalLicenseNo, r.invoiceNo, r.country, r.model, ...(r.previousLicenseNos || [])].some(v => String(v || '').toLowerCase().includes(term)));
     }
-    return list;
+
+    // เรียงตามคอลัมน์ "วันที่ออกใบอนุญาต" จากล่าสุดไปเก่าสุด
+    //
+    // ของเดิมเรียงมาจาก backend ตามเวลาที่แตะแถวล่าสุดแล้วต่อด้วยความเร่งด่วน
+    // (ดู buildLicenseOverview) ซึ่งอ่านแล้วไม่รู้ว่าทำไมใบนี้อยู่เหนือใบนั้น
+    // เพราะเวลาที่แตะแถวไม่ได้แสดงอยู่ในตาราง คนอ่านเห็นแต่คอลัมน์วันที่
+    //
+    // เรียงบนหน้าเว็บ ไม่ไปแก้ลำดับจาก backend เพราะลำดับความเร่งด่วนนั้น
+    // ยังถูกใช้ที่อื่นอยู่ เช่น กระดิ่งแจ้งเตือนและสรุปหัวหน้า
+    return [...list].sort((a, b) => {
+      const ta = issueDateRank(a.issueDate);
+      const tb = issueDateRank(b.issueDate);
+      if (ta === tb) return String(a.currentLicenseNo || '').localeCompare(String(b.currentLicenseNo || ''));
+      // ใบที่ยังไม่ระบุวันที่ ไปอยู่ท้ายสุดเสมอ ไม่ลอยขึ้นมาปนกับใบที่มีวันที่จริง
+      if (ta == null) return 1;
+      if (tb == null) return -1;
+      return tb - ta;
+    });
   }, [rows, typeFilter, statusFilter, search, country]);
   // ตัวเลือกประเทศ สร้างจากข้อมูลที่ผ่านตัวกรองประเภทและสถานะมาแล้ว
   // ไม่ใช่ยอดรวมทั้งระบบ — เลือก "ใบนำเข้า (2)" ไว้ แต่ประเทศยังขึ้น (5)
@@ -1110,10 +1008,6 @@ export default function LicenseOverviewPage() {
   // เลือก "ใบนำเข้า" ไว้ ตัวเลือกสถานะจะบอกจำนวนเฉพาะใบนำเข้า
   // เลือก "ใกล้หมดอายุ" ไว้ ตัวเลือกประเภทก็จะบอกจำนวนเฉพาะใบที่ใกล้หมดอายุ
   // ตัวเลขจึงตรงกับสิ่งที่จะได้เห็นจริงหลังกด ไม่ใช่ยอดรวมทั้งระบบ
-  const typeOptions = useMemo(() => TYPE_FILTER_OPTIONS.map(o => ({
-    value: o.value,
-    label: `${o.label} (${rows.filter(r => matchTypeFilter(r, o.value) && matchStatusFilter(r, statusFilter) && matchCountryFilter(r, country)).length})`
-  })), [rows, statusFilter, country]);
 
   const statusOptions = useMemo(() => STATUS_FILTER_OPTIONS.map(o => ({
     value: o.value,
@@ -1155,460 +1049,303 @@ export default function LicenseOverviewPage() {
     }
   }
 
-  // ขอบเขตวันที่ของข้อมูลจริง — ใช้จำกัดช่วงที่ปฏิทินเลือกได้
-  const issueDateBounds = useMemo(() => {
-    let min = '';
-    let max = '';
-    for (const r of rows) {
-      if (!r.issueDate) continue;
-      const d = String(r.issueDate).slice(0, 10);
-      if (!min || d < min) min = d;
-      if (!max || d > max) max = d;
-    }
-    return {
-      min,
-      max
-    };
-  }, [rows]);
-
-  // รายการที่จะถูกส่งออกตามเงื่อนไขปัจจุบัน — ใช้โชว์จำนวนก่อนกดจริง
-  const exportRows = useMemo(() => {
-    let list = rows;
-    if (exportType !== 'ALL') list = list.filter(r => r.licenseType === exportType);
-    if (exportPeriod !== 'all') {
-      list = list.filter(r => r.issueDate && inPeriod(r.issueDate, exportPeriod, exportAnchor));
-    }
-    return list;
-  }, [rows, exportType, exportPeriod, exportAnchor]);
-  const exportPreviewCount = exportRows.length;
-
   // ---------------------------------------------------------------------------
-  // Export Excel — 1 ประเทศ = 1 ชีต เหมือนไฟล์เดิมที่ทีมใช้อยู่
-  // กรองตามวันที่ออกใบอนุญาต เพราะเป็นวันที่ที่ใช้อ้างอิงกันจริงในงานเอกสาร
-  // ---------------------------------------------------------------------------
-  function handleExportXlsx() {
-    if (exporting) return;
-
-    // ใบที่ไม่มีวันที่ออกใบอนุญาตจะไม่เข้าช่วงใดเลย — ตรงกับพฤติกรรมของ Export เดิม
-    const list = exportRows;
-    if (list.length === 0) {
-      toastError('ไม่มีข้อมูลตามเงื่อนไขที่เลือก');
-      return;
-    }
-
-    setExporting(true);
-    try {
-      // จัดกลุ่มตามประเทศ หนึ่งแถวลงหนึ่งชีตเท่านั้น
-      //
-      //   ประเทศเดียว -> ชีตของประเทศนั้น
-      //   หลายประเทศ  -> ชีต "หลายประเทศ" (ใบที่ยังไม่ได้แตกสายตามประเทศ)
-      //   ไม่ได้กรอก   -> ชีต "ไม่ระบุประเทศ"
-      //
-      // ใบที่ครอบหลายประเทศไปรวมไว้ชีตเดียว ไม่ใส่ซ้ำลงทุกชีตของประเทศที่ครอบคลุม
-      // ไม่งั้นยอดรวมข้ามชีตจะนับใบเดียวกันหลายครั้ง
-      const groups = new Map();
-      for (const r of list) {
-        const keys = countryKeys(r.country);
-        const key = keys.length > 1 ? COUNTRY_MULTI : keys[0];
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(r);
-      }
-      // เรียงชีต: ประเทศเดี่ยวตามตัวอักษร แล้วหลายประเทศ และไม่ระบุประเทศท้ายสุด
-      const names = Array.from(groups.keys()).filter(k => k !== COUNTRY_NONE && k !== COUNTRY_MULTI).sort((a, b) => a.localeCompare(b));
-      if (groups.has(COUNTRY_MULTI)) names.push(COUNTRY_MULTI);
-      if (groups.has(COUNTRY_NONE)) names.push(COUNTRY_NONE);
-
-      // คอลัมน์ในไฟล์ Excel — เอาเฉพาะที่ใช้ตัดสินใจจริง
-      //
-      // ของเดิมมี 15 คอลัมน์ รวมเลขใบต้นฉบับ รุ่น วันที่ออกใบ วันครบกำหนดยื่น
-      // โควต้า จำนวนครั้งที่ต่อ และวันต่ออายุล่าสุด ซึ่งเป็นข้อมูลอ้างอิง
-      // ไม่ใช่ข้อมูลที่ใช้ตัดสินว่า "ใบไหนต้องทำอะไรก่อน"
-      //
-      // คนที่เปิดไฟล์นี้กำลังถามสามคำถาม: ใบไหนใกล้หมด · เหลือของเท่าไร · ต้องทำอะไร
-      // คอลัมน์ที่ไม่ตอบสามข้อนี้ทำให้ต้องเลื่อนจอไปขวาเรื่อย ๆ จนหาของที่ต้องการไม่เจอ
-      // รายละเอียดเต็มยังดูได้ในหน้าเว็บ ไฟล์นี้มีไว้ให้เห็นภาพรวมและส่งต่อ
-      const columns = [{
-        key: 'item',
-        header: 'ลำดับ',
-        type: 'center',
-        width: 7
-      }, {
-        key: 'licenseType',
-        header: 'ประเภท',
-        type: 'center',
-        width: 11
-      }, {
-        key: 'licenseNo',
-        header: 'เลขใบอนุญาต',
-        width: 22
-      }, {
-        key: 'country',
-        header: 'ประเทศ',
-        width: 20
-      }, {
-        key: 'expiryDate',
-        header: 'วันหมดอายุ',
-        type: 'center',
-        width: 15
-      }, {
-        key: 'daysLeft',
-        header: 'คงเหลือ (วัน)',
-        type: 'center',
-        width: 13
-      }, {
-        key: 'statusText',
-        header: 'สถานะ',
-        type: 'center',
-        width: 16
-      }, {
-        // ใช้ center ไม่ใช่ number เพราะช่องนี้มีขีดได้เมื่อยังไม่มีข้อมูล
-        key: 'stock',
-        header: 'จำนวนเครื่อง',
-        type: 'center',
-        width: 13
-      }, {
-        key: 'remain',
-        header: 'คงเหลือ (เครื่อง)',
-        type: 'center',
-        width: 15
-      }, {
-        // แยกคำเตือนออกมาเป็นคอลัมน์ของตัวเอง
-        // ของเดิมยัดรวมอยู่ในช่องสถานะจนยาวเป็นย่อหน้า อ่านในตารางไม่ได้
-        key: 'note',
-        header: 'สิ่งที่ต้องทำ / หมายเหตุ',
-        width: 46
-      }];
-
-      const sheets = names.map(key => {
-        const items = [...groups.get(key)].sort((a, b) => {
-          const ta = a.issueDate ? new Date(a.issueDate).getTime() : Infinity;
-          const tb = b.issueDate ? new Date(b.issueDate).getTime() : Infinity;
-          return ta - tb;
-        });
-        return {
-          sheetName: key === COUNTRY_MULTI ? COUNTRY_MULTI_LABEL : countryLabel(key),
-          columns,
-          rows: items.map((r, i) => ({
-            // ใบที่หมดอายุแล้วและยังไม่ปิดงาน ให้เน้นสีในไฟล์ จะได้เห็นทันที
-            //
-            // สีแดงสงวนไว้ให้ "ใบที่หมดอายุ" เท่านั้น ใบที่ยังไม่หมดอายุแต่ต้องยื่น
-            // ใบนำออกใบใหม่ ไม่ทาสีแถว — ข้อความในคอลัมน์สถานะบอกไว้แล้ว
-            // ถ้าทาสีด้วยจะอ่านปนกับใบที่หมดอายุจริง แล้วสีแดงจะเสียความหมาย
-            // ใบที่หมดอายุแล้วและยังไม่ปิดงาน ให้เน้นสีในไฟล์ จะได้เห็นทันที
-            // สีแดงสงวนไว้ให้ใบที่หมดอายุจริงเท่านั้น ถ้าทาสีทุกเรื่องสีแดงจะเสียความหมาย
-            __danger: r.status === 'EXPIRED',
-            item: i + 1,
-            licenseType: r.licenseType === 'IMPORT' ? 'นำเข้า' : 'นำออก',
-            licenseNo: r.currentLicenseNo || DASH,
-            country: key === COUNTRY_MULTI ? countryDisplay(r.country) : countryLabel(key),
-            expiryDate: r.expiryDate ? formatThaiDate(r.expiryDate) : DASH,
-            // ตัวเลขล้วน เพื่อให้เรียงและกรองใน Excel ได้ ติดลบ = หมดอายุไปแล้วกี่วัน
-            daysLeft: typeof r.daysLeft === 'number' ? r.daysLeft : DASH,
-            statusText: licenseDaysLabel(r.status, r.daysLeft),
-            // ใบที่ยังไม่มีข้อมูลทะเบียน หรือยังไม่ได้กรอก REMAIN ต้องเว้นว่าง ไม่ใช่ใส่ 0
-            //
-            // เลข 0 ในไฟล์นี้อ่านว่า "ของหมดแล้ว" ซึ่งเป็นคนละเรื่องกับ "ยังไม่ได้กรอก"
-            // คนที่เปิดไฟล์ไปเทียบยอดจะสรุปผิดทันที และใบกลุ่มนี้คือใบที่ต้องตามมากที่สุด
-            stock: r.hasLedger ? r.stock ?? 0 : DASH,
-            remain: r.hasLedger && !r.remainMissing ? r.remain ?? 0 : DASH,
-            note: [r.exportRenewalOverdue ? 'ต้องยื่นใบนำออกใบใหม่' : '', r.untouchedStock ? 'ยังไม่ได้นำของออก' : '', r.remainMissing && !r.completed ? 'ยังไม่ได้ระบุจำนวน' : '', r.remainInvalid ? 'ข้อมูลไม่ถูกต้อง (REMAIN ติดลบ)' : '', r.remainMismatch ? r.remainMismatchNote : '', r.manualClosed ? `ปิดโดยอนุมัติ${r.manualClosedBy ? ' — ' + r.manualClosedBy : ''}${r.manualCloseNote ? ' (' + r.manualCloseNote + ')' : ''}` : ''].filter(Boolean).join(' · ') || DASH
-          }))
-        };
-      });
-
-      // ชีตสรุปไว้หน้าแรก
-      //
-      // ไฟล์นี้แยกชีตตามประเทศ ซึ่งดีเวลาต้องการเจาะดูทีละประเทศ แต่พอเปิดไฟล์มา
-      // จะไม่รู้เลยว่าภาพรวมเป็นยังไง ต้องไล่เปิดทุกชีตแล้วบวกเอง
-      // ชีตนี้ตอบคำถามแรกสุด: ตอนนี้มีใบที่ต้องรีบจัดการกี่ใบ อยู่ประเทศไหน
-      const sumCols = [{
-        key: 'group',
-        header: 'ประเทศ',
-        width: 22
-      }, {
-        key: 'total',
-        header: 'ใบทั้งหมด',
-        type: 'center',
-        width: 12
-      }, {
-        key: 'expired',
-        header: 'หมดอายุแล้ว',
-        type: 'center',
-        width: 13
-      }, {
-        key: 'expiring',
-        header: 'ใกล้หมดอายุ',
-        type: 'center',
-        width: 13
-      }, {
-        key: 'normal',
-        header: 'ปกติ',
-        type: 'center',
-        width: 10
-      }, {
-        key: 'done',
-        header: 'เสร็จสิ้นแล้ว',
-        type: 'center',
-        width: 13
-      }, {
-        key: 'invalid',
-        header: 'ข้อมูลไม่ถูกต้อง',
-        type: 'center',
-        width: 15
-      }, {
-        key: 'noRemain',
-        header: 'ยังไม่ได้กรอกยอด',
-        type: 'center',
-        width: 16
-      }, {
-        key: 'remain',
-        header: 'ของค้างรวม (เครื่อง)',
-        type: 'center',
-        width: 19
-      }, {
-        key: 'todo',
-        header: 'ใบที่ต้องจัดการ',
-        type: 'center',
-        width: 15
-      }];
-
-      const tally = rowsIn => ({
-        total: rowsIn.length,
-        expired: rowsIn.filter(r => r.status === 'EXPIRED').length,
-        expiring: rowsIn.filter(r => r.status === 'EXPIRING').length,
-        normal: rowsIn.filter(r => r.status === 'VALID' || r.status === 'NO_DATE').length,
-        done: rowsIn.filter(r => r.completed).length,
-
-        // นับใบที่ข้อมูลยังเชื่อไม่ได้แยกออกมา ไม่กลืนไปอยู่ในช่องอื่น
-        //
-        // ของเดิมนับแค่ 4 สถานะ ใบที่เป็น INVALID (REMAIN ติดลบ) และ RENEWED
-        // จึงหายไปจากทุกช่อง ยอดสี่ช่องบวกกันแล้วไม่เท่ากับใบทั้งหมด
-        // คนที่เอาไปเทียบจะงงว่าใบหายไปไหน
-        invalid: rowsIn.filter(r => r.status === 'INVALID' || r.remainInvalid).length,
-
-        // บวกเฉพาะใบที่กรอก REMAIN ไว้จริง และตัวเลขใช้ได้
-        //
-        // ข้ามสองกลุ่ม
-        //   ยังไม่ได้กรอก    ของเดิมนับเป็น 0 ยอดรวมจึงดูน้อยกว่าความจริง
-        //   REMAIN ติดลบ     เป็นข้อมูลผิด ถ้าบวกเข้าไปจะไปลบยอดของใบอื่นทิ้ง
-        //
-        // ทั้งสองกลุ่มมีช่องนับของตัวเองแล้ว จึงไม่หายไปจากไฟล์
-        remain: rowsIn.reduce((acc, r) => {
-          if (!r.hasLedger || r.remainMissing || r.remainInvalid) return acc;
-          const v = r.remain ?? 0;
-          return acc + (v > 0 ? v : 0);
-        }, 0),
-
-        // ใบที่ยังไม่ได้กรอกยอด — ต้องตามให้กรอกก่อนถึงจะเทียบยอดได้
-        noRemain: rowsIn.filter(r => r.hasLedger && r.remainMissing).length,
-
-        // ใบที่ต้องลงมือทำจริง — หมดอายุหรือใกล้หมด และยังไม่ปิดงาน
-        todo: rowsIn.filter(r => !r.completed && (r.status === 'EXPIRED' || r.status === 'EXPIRING')).length
-      });
-
-      const sumRows = names.map(key => ({
-        group: key === COUNTRY_MULTI ? COUNTRY_MULTI_LABEL : countryLabel(key),
-        ...tally([...groups.get(key)])
-      }));
-      const allTally = tally(list);
-      sumRows.push({
-        group: 'รวมทั้งหมด',
-        ...allTally,
-        __danger: allTally.todo > 0
-      });
-
-      const blob = buildStyledXlsxWorkbookBlob({
-        sheets: [{
-          sheetName: 'สรุป',
-          columns: sumCols,
-          rows: sumRows
-        }, ...sheets]
-      });
-      const tag = periodFileTag(exportPeriod, exportAnchor);
-      downloadBlob(blob, `License-by-country-${tag}.xlsx`);
-      const scope = exportPeriod === 'all' ? '' : ` — ช่วง ${periodRangeLabel(exportPeriod, exportAnchor)}`;
-      toastSuccess(`Export สำเร็จ — ${names.length} ประเทศ (${list.length} ใบ)${scope}`);
-    } catch (err) {
-      toastError(err.message || 'Export ไม่สำเร็จ');
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  // ล้างข้อมูลทั้งหมดตามขอบเขตที่เลือก — ยืนยันอีกชั้นก่อนยิงจริง
-  async function handleClear(option) {
-    if (!option || clearing) return;
+  // ลบข้อมูลใบนำเข้าทั้งหมด (ไฟล์ Import)
+  //
+  // ของเดิมกดปุ่มแล้วได้กล่องให้เลือกขอบเขตก่อน 4 ตัวเลือก (Import / Export /
+  // Renewal / ทั้งหมด) ซึ่งงานจริงใช้อยู่ตัวเดียวคือไฟล์ Import
+  // สามตัวที่เหลือจึงเป็นแค่ด่านให้กดผ่าน และยังเป็นด่านที่กดพลาดแล้วลบผิดก้อนได้
+  //
+  // ตอนนี้กดปุ่มแล้วขึ้น popup ยืนยันชั้นเดียว (ตกลง / ยกเลิก) แล้วลบเลย
+  async function handleClear() {
+    if (clearing) return;
     const ok = await confirmDelete({
-      title: option.label + '?',
-      confirmText: 'ลบข้อมูล'
+      title: 'ต้องการลบข้อมูลใบนำเข้าทั้งหมด',
+      text: 'ข้อมูลใบนำเข้า (ไฟล์ Import) จะถูกลบออกทั้งหมด',
+      confirmText: 'ตกลง'
     });
     if (!ok) return;
     setClearing(true);
     try {
-      const res = await clearLicenseOverview(option.value);
-      toastSuccess(res?.message || 'ล้างข้อมูลแล้ว');
-      setClearOpen(false);
+      const res = await clearLicenseOverview(CLEAR_SCOPE.IMPORT);
+      toastSuccess(res?.message || 'ลบข้อมูลใบนำเข้าแล้ว');
       await load();
-      // ลบไปแล้วแต่ตารางยังมีแถวเหลือ = ใบเหล่านั้นมาจากไฟล์อื่นที่ยังไม่ได้ล้าง
+      // ลบไปแล้วแต่ตารางยังมีแถวเหลือ = ใบเหล่านั้นมาจากไฟล์ Export/Renewal ที่ยังอยู่
       // ต้องบอกตรง ๆ ไม่งั้นจะดูเหมือนปุ่มลบไม่ทำงาน
-      if (res?.remaining > 0 && option.value !== CLEAR_SCOPE.ALL) {
-        toastError(`ยังเหลือ ${res.remaining} ใบในตาราง เพราะมาจากไฟล์อื่นที่ยังไม่ได้ลบ — เลือก "ลบข้อมูลทั้งหมด" ถ้าต้องการให้ตารางว่างเปล่า`);
+      if (res?.remaining > 0) {
+        toastError(`ยังเหลือ ${res.remaining} ใบในตาราง เพราะมาจากไฟล์ Export / Renewal ที่ไม่ได้ลบรอบนี้`);
       }
     } catch (err) {
-      toastError(err.message || 'ล้างข้อมูลไม่สำเร็จ');
+      toastError(err.message || 'ลบข้อมูลไม่สำเร็จ');
     } finally {
       setClearing(false);
     }
   }
 
+  const tabMeta = LOG_TABS.find(t => t.key === mainTab) || LOG_TABS[0];
   return <AppShell navItems={WH_NAV_ITEMS} roleLabel="Warehouse">
-      <div className="wh-heading-row">
-        <div>
-          <h2 className="wh-title">License</h2>
+      <div className="log-page">
+      {/* หัวหน้าเหลือแถวเดียว ซ้ายเป็นชื่อส่วนที่เปิดอยู่ ขวาเป็นแท็บ
+          ของเดิมมุมซ้ายเป็นชื่อหมวด ใบอนุญาตนำเข้า-ส่งออก ซึ่งซ้ำกับชื่อส่วนที่อยู่แถวล่าง
+          ย้ายชื่อส่วนขึ้นมาแทน แถวหัวเรื่องตัวใหญ่จึงไม่ต้องมี
+          ปุ่มรีเฟรช/ล้างข้อมูล ย้ายลงไปอยู่ท้ายแถวกรองตาราง */}
+      <header className="log-head">
+        <div className="log-head-bar">
+          <span className="log-head-brand">
+            <span className="log-head-icon">{tabMeta.headIcon}</span>
+            <span className="log-head-brand-text">
+              <span className="log-head-brand-th">{tabMeta.label}</span>
+              <span className="log-head-brand-en">{tabMeta.en}</span>
+            </span>
+          </span>
+
+          {/* แท็บที่เลือกอยู่ขึ้นเป็นสี ไม่ใช่ขีดเส้นใต้ */}
+          <nav className="log-tabs" aria-label="ส่วนงานใบอนุญาต">
+            {LOG_TABS.map(t => <button key={t.key} type="button" className={`log-tab ${mainTab === t.key ? 'is-active' : ''}`} aria-current={mainTab === t.key ? 'page' : undefined} onClick={() => setMainTab(t.key)}>
+                {t.icon}
+                <span className="log-tab-label">{t.label}</span>
+                {t.soon && <span className="log-tab-soon">เร็ว ๆ นี้</span>}
+              </button>)}
+          </nav>
         </div>
-        <div className="lo-head-actions">
-          <button className="wh-modal-cancel" onClick={load} disabled={loading}>
-            <ArrowPathIcon className="size-4" /> รีเฟรช
-          </button>
-          <button className="wh-modal-cancel lo-clear-btn" onClick={() => setClearOpen(true)} disabled={loading || clearing}>
-            <TrashIcon className="size-4" /> ล้างข้อมูล
-          </button>
-        </div>
-      </div>
+      </header>
 
-      {loadError && <p className="form-error" role="alert">
-          {loadError}
-        </p>}
-
-      <UploadPanel onUploaded={load} />
-
-      {/* Export Excel — 1 ประเทศ = 1 ชีต เหมือนไฟล์เดิมที่ทีมใช้อยู่ */}
-      <div className="wh-upload-card lo-export-card">
-        <span className="lo-export-title">
-          <ArrowDownTrayIcon className="size-4" /> Export Excel
-        </span>
-
-        <PeriodRangePicker mode={exportPeriod} onModeChange={m => {
-        setExportPeriod(m);
-        // เปลี่ยนโหมดแล้วยังไม่ได้เลือกวัน — ตั้งวันอ้างอิงเป็นวันล่าสุดที่มีข้อมูล
-        // จะได้เห็นช่วงที่มีของจริงทันที ไม่ต้องเลื่อนปฏิทินหาเอง
-        if (m !== 'all' && !exportAnchor) setExportAnchor(issueDateBounds.max || '');
-      }} anchor={exportAnchor} onAnchorChange={setExportAnchor} min={issueDateBounds.min} max={issueDateBounds.max} label="ช่วงวันที่ออกใบอนุญาต" countLabel={`${exportPreviewCount} ใบ`} onClear={() => {
-        setExportPeriod('all');
-        setExportAnchor('');
-      }} />
-
-        <div className="lo-export-fields">
-          <div className="lo-country-filter">
-            <span className="lo-country-filter-label">ประเภท</span>
-            <div className="lo-country-filter-select">
-              <SelectField value={exportType} onChange={setExportType} options={EXPORT_TYPE_OPTIONS} />
-            </div>
-          </div>
-          <button className="wh-issue-btn" onClick={handleExportXlsx} disabled={exporting || loading || exportPreviewCount === 0}>
-            <ArrowDownTrayIcon className="size-4" />
-            {exporting ? 'กำลังสร้างไฟล์...' : `Export Excel (${exportPreviewCount} ใบ)`}
-          </button>
-        </div>
-      </div>
-
-      {summary && <div className="dash-stats-row wh-stats-row il-stats-row-5 lo-stats-row">
-          {[{
-        label: 'ใบอนุญาตทั้งหมด',
-        value: summary.total,
-        color: 'dash-icon-blue',
-        icon: <Squares2X2Icon className="size-4" />
-      }, {
-        label: 'Import',
-        value: summary.import,
-        color: 'dash-icon-green',
-        icon: <DocumentTextIcon className="size-4" />
-      }, {
-        label: 'Export',
-        value: summary.export,
-        color: 'dash-icon-orange',
-        icon: <ReceiptPercentIcon className="size-4" />
-      }, {
-        label: 'ใกล้หมดอายุ',
-        value: summary.nearExpiry,
-        color: 'dash-icon-yellow',
-        icon: <ClockIcon className="size-4" />
-      }, {
-        label: 'หมดอายุแล้ว',
-        value: summary.expired,
-        color: 'dash-icon-red',
-        icon: <XCircleIcon className="size-4" />
-      }].map(s => <div className="dash-stat-card" key={s.label}>
-              <div className="dash-stat-label">
-                <span>{s.label}</span>
-                <span className={`dash-stat-icon ${s.color}`}>
-                  {s.icon}
-                </span>
-              </div>
-              <div className="dash-stat-value">{s.value ?? 0}</div>
-            </div>)}
-        </div>}
-
+      {mainTab === 'export' && <>
+      {/* ตรวจสอบข้อมูล อยู่ฝั่งใบนำออก เพราะคำถามที่คนถามคือ
+          ใบนำเข้าใบนี้ออกไปด้วยใบนำออกใบไหน ซึ่งเป็นเรื่องของฝั่งนี้
+          ฝั่งใบนำเข้าเก็บแค่ข้อมูลใบนำเข้าอย่างเดียว */}
       {/* ช่องดูข้อมูลใบเดียว แยกจากช่องกรองตารางด้านล่าง เพราะทำคนละอย่าง
           ช่องกรองย่อแถวในตารางให้แคบลง ส่วนช่องนี้ดึงใบเดียวขึ้นมากางรายละเอียด
           วางไว้ใต้การ์ดสรุป เพราะเป็นคำถามแรกที่คนเปิดหน้านี้มาถาม
           ไม่ใช่สิ่งที่ค่อยนึกได้ตอนเลื่อนลงไปถึงตาราง */}
       <div className="lo-lookup">
-        <div className="lo-lookup-field">
-          <label className="lo-lookup-label" htmlFor="lo-lookup-input">
-            ตรวจสอบข้อมูล
-          </label>
-          <input id="lo-lookup-input" className="lo-lookup-input" type="text" value={lookupQ} onChange={e => setLookupQ(e.target.value)} />
-          {lookupLoading && <span className="lo-lookup-hint">กำลังค้นหา...</span>}
+        <div className="lo-lookup-head">
+          <span className="lo-lookup-icon">
+            <ShieldCheckIcon className="size-5" />
+          </span>
+          <span className="lo-lookup-head-text">
+            <span className="lo-lookup-head-th">ตรวจสอบและใช้งานใบอนุญาตนำออก</span>
+          </span>
         </div>
-        {(trace || licTrace || lookupQ.trim()) && <button type="button" className="lo-lookup-clear" onClick={() => setLookupQ('')}>
-            ล้าง
-          </button>}
+
+        {/* สามทางเข้า ไม่ใช่สามขั้นตอน — เลือกทางที่ตรงกับเลขที่มีอยู่ในมือ
+            ของเดิมมีสองทาง (ประเทศ→ใบนำออก กับ หมายเลขเครื่อง) ต่อกันด้วยเส้นคั่น "หรือ"
+            ซึ่งอ่านไม่ออกว่าเป็นทางเลือกคนละแบบ พอเป็นแท็บจะเห็นพร้อมกันทั้งสามทาง
+            และเห็นว่าทำทีละทาง */}
+        <nav className="lo-lookup-modes" aria-label="วิธีค้นหาใบอนุญาตนำออก">
+          {LOOKUP_MODES.map(m => <button key={m.key} type="button" className={`lo-lookup-mode ${lookupMode === m.key ? 'is-active' : ''}`} aria-current={lookupMode === m.key ? 'true' : undefined} onClick={() => setLookupMode(m.key)}>
+              {m.icon}
+              <span className="lo-lookup-mode-th">{m.label}</span>
+            </button>)}
+        </nav>
+
+        {/* ทางที่ 1: กรอกเลขใบนำเข้า แล้วกางใบนำออกทุกฉบับที่ออกจากใบนั้น
+            ใบนำเข้า 1 ฉบับออกใบนำออกได้มากกว่าหนึ่งฉบับ คนละประเทศกัน
+            ถ้าโชว์ฉบับเดียวตามที่ระบบคิดว่า "ล่าสุด" อีกฉบับจะหายไปเงียบ ๆ
+            แล้วคนจะนึกว่าประเทศนั้นยังไม่มีใบ ทั้งที่มีอยู่และใช้ได้ */}
+        {lookupMode === 'import' && <>
+          {/* ทางนี้มีขั้นเดียว จึงไม่มีเลขขั้นกำกับ
+              เลข 1 ที่ไม่มี 2 ตามมา อ่านแล้วเหมือนยังมีอะไรให้ทำต่ออีก */}
+          <div className="lo-pick-steps">
+            <div className="lo-pick-step">
+              <div className="lo-pick-step-body">
+                <label className="lo-pick-step-label" htmlFor="lo-pick-import">
+                  กรอกหรือเลือกเลขใบอนุญาตนำเข้า
+                </label>
+                <SelectField id="lo-pick-import" value={pickImport} onChange={choosePickImport} options={pickImportOptions} searchable searchPlaceholder="พิมพ์เลขใบนำเข้า..." disabled={licGroupsLoading || pickImportOptions.length === 0} placeholder={licGroupsLoading ? 'กำลังโหลด...' : pickImportOptions.length ? '— เลือกใบอนุญาตนำเข้า —' : 'ยังไม่มีใบนำเข้าในระบบ'} />
+              </div>
+            </div>
+
+            {pickImport && <button type="button" className="lo-lookup-clear lo-pick-clear" onClick={clearPick}>
+                ล้าง
+              </button>}
+          </div>
+
+          {pickImport && <div className="lo-branches">
+              {/* มีใบอยู่แล้วไม่ต้องมีคำบรรยายนำ การ์ดข้างล่างบอกเองว่ามีกี่ฉบับและของประเทศไหน
+                  เหลือไว้เฉพาะตอนไม่มีใบเลย เพราะตรงนั้นไม่มีการ์ดให้ดู ถ้าไม่บอกจะเหมือนหน้าค้าง */}
+              {importBranches.length === 0 && <p className="lo-branches-note">
+                  ใบอนุญาตนำเข้า <strong>{pickImport}</strong> ยังไม่มีใบอนุญาตนำออก — เพิ่มได้ที่ปุ่ม เพิ่มใบอนุญาตนำออก
+                </p>}
+
+              {importBranches.length > 0 && <ul className="lo-branch-list">
+                  {importBranches.map(b => {
+                const on = codeSame(b.exportLicenseNo, pickExport);
+                return <li key={`${b.country}-${b.exportLicenseNo}`}>
+                      <button type="button" className={`lo-branch ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => setPickExport(on ? '' : b.exportLicenseNo)}>
+                        <span className="lo-branch-top">
+                          {/* ใช้ CountryTag ไม่ใช่ธงใบเดียว เพราะสายหนึ่งครอบได้หลายประเทศ
+                              ในไฟล์เขียนรวมกันไว้ เช่น "INDONESIA , MALAYSIA" */}
+                          <span className="lo-branch-country">
+                            <CountryTag country={b.country} dash="ไม่ระบุประเทศ" />
+                          </span>
+                          <StatusBadge status={b.status} daysLeft={b.daysLeft} inline />
+                        </span>
+
+                        <span className="lo-branch-no">{b.exportLicenseNo}</span>
+
+                        <span className="lo-branch-facts">
+                          <span className="lo-branch-fact">
+                            <i>วันที่ออกใบ</i>
+                            <b>{formatThaiDate(b.issueDate) || DASH}</b>
+                          </span>
+                          <span className="lo-branch-fact">
+                            <i>วันหมดอายุ</i>
+                            <b>{formatThaiDate(b.expireDate) || DASH}</b>
+                          </span>
+                          <span className="lo-branch-fact">
+                            <i>คงเหลือ</i>
+                            <b className={b.remain <= 0 ? 'is-out' : ''}>
+                              {b.remain}{b.stock > 0 ? ` / ${b.stock}` : ''} เครื่อง
+                            </b>
+                          </span>
+
+                        </span>
+
+                        <span className="lo-branch-cta">{on ? 'กำลังดูฉบับนี้' : 'ดูรายละเอียด'}</span>
+                      </button>
+                    </li>;
+              })}
+                </ul>}
+            </div>}
+        </>}
+
+        {/* ทางที่ 2: บังคับเลือกประเทศปลายทางก่อนเสมอ แล้วค่อยเลือกใบนำออก
+            ใบนำเข้าใบเดียวแตกได้หลายประเทศ คนละเลขใบนำออกกันคนละสาย
+            เลือกประเทศก่อนจึงตัดตัวเลือกใบนำออกของประเทศอื่นออกไปตั้งแต่ต้นทาง
+            หยิบเลขผิดประเทศไม่ได้ เพราะมันไม่อยู่ในรายการให้เลือกตั้งแต่แรก */}
+        {lookupMode === 'country' && <div className="lo-pick-steps">
+          <div className="lo-pick-step">
+            <span className="lo-pick-step-no">1</span>
+            <div className="lo-pick-step-body">
+              <label className="lo-pick-step-label" htmlFor="lo-pick-country">
+                เลือกประเทศปลายทาง
+              </label>
+              <SelectField id="lo-pick-country" value={pickCountry} onChange={choosePickCountry} options={pickCountryOptions} searchable={pickCountryOptions.length > 8} searchPlaceholder="พิมพ์ชื่อประเทศ..." disabled={licGroupsLoading || pickCountryOptions.length === 0} placeholder={licGroupsLoading ? 'กำลังโหลด...' : pickCountryOptions.length ? '— เลือกประเทศปลายทาง —' : 'ยังไม่มีใบนำออกในระบบ'} />
+            </div>
+          </div>
+
+          <span className="lo-pick-arrow" aria-hidden="true">
+            <ChevronRightIcon className="size-4" />
+          </span>
+
+          <div className="lo-pick-step">
+            <span className="lo-pick-step-no">2</span>
+            <div className="lo-pick-step-body">
+              <label className="lo-pick-step-label" htmlFor="lo-pick-export">
+                เลือกใบอนุญาตนำออก
+              </label>
+              <SelectField id="lo-pick-export" value={pickExport} onChange={setPickExport} options={pickExportOptions} searchable={pickExportOptions.length > 8} searchPlaceholder="พิมพ์เลขใบนำออก..." disabled={!pickCountry} placeholder={!pickCountry ? 'เลือกประเทศก่อน' : pickExportOptions.length ? '— เลือกใบอนุญาตนำออก —' : 'ไม่มีใบนำออกของประเทศนี้'} />
+            </div>
+          </div>
+
+          {(pickCountry || pickExport) && <button type="button" className="lo-lookup-clear lo-pick-clear" onClick={clearPick}>
+              ล้าง
+            </button>}
+        </div>}
+
+        {lookupMode !== 'serial' && pickLoading && <span className="lo-lookup-hint lo-pick-hint">กำลังตรวจสอบ...</span>}
+
+        {lookupMode !== 'serial' && pickExport && !pickLoading && <div className="lo-lookup-result">
+            {pickTrace ? <LicenseTraceCard license={pickTrace} query={pickExport} /> : pickMiss && <div className="lo-line lo-line-empty">
+                ไม่พบรายละเอียดของใบนำออก <strong>{pickExport}</strong>
+              </div>}
+          </div>}
+
+        {/* ทางที่ 3: มีแต่ตัวเครื่องอยู่ในมือ ไม่รู้ว่ามันอยู่ใต้ใบไหน */}
+        {lookupMode === 'serial' && <>
+          <div className="lo-lookup-row">
+            <div className="lo-lookup-field">
+              <input id="lo-lookup-input" className="lo-lookup-input" type="text" value={lookupQ} onChange={e => setLookupQ(e.target.value)} placeholder="พิมพ์หมายเลขเครื่อง (S/N) หรือ (MC#) หรือ (IMEI)" aria-label="ค้นหาด้วยหมายเลขเครื่อง" />
+              {lookupLoading && <span className="lo-lookup-hint">กำลังค้นหา...</span>}
+            </div>
+            {(trace || licTrace || lookupQ.trim()) && <button type="button" className="lo-lookup-clear" onClick={() => setLookupQ('')}>
+                ล้าง
+              </button>}
+          </div>
+
+          {/* ผลลัพธ์อยู่ในกล่องเดียวกับช่องค้น ไม่ได้แยกเป็นการ์ดข้างล่าง
+              เพราะมันคือคำตอบของช่องนี้ ไม่ใช่เนื้อหาอีกส่วนของหน้า */}
+          {(trace || licTrace || traceMiss) && <div className="lo-lookup-result">
+              <SerialTraceCard trace={trace} notFound={traceMiss} serial={lookupQ.trim()} viaMachine={viaMachine} viaProduction={viaProduction} />
+              <LicenseTraceCard license={licTrace} query={lookupQ.trim()} />
+            </div>}
+        </>}
       </div>
 
-      <SerialTraceCard trace={trace} notFound={traceMiss} serial={lookupQ.trim()} viaMachine={viaMachine} />
-      <LicenseTraceCard license={licTrace} query={lookupQ.trim()} />
+      <ExportLicensePanel />
+      </>}
 
-      <div className="tsf-history-toolbar">
-        <div className="wh-history-filters">
-          <div className="tsf-history-pagesize">
-            <div className="wh-pagesize-select">
-              <SelectField value={pageSize} onChange={setPageSize} options={[{
-              value: 10,
-              label: '10'
-            }, {
-              value: 25,
-              label: '25'
-            }, {
-              value: 50,
-              label: '50'
-            }, {
-              value: 100,
-              label: '100'
-            }]} />
-            </div>
-            รายการต่อหน้า
-          </div>
-          <div className="lo-country-filter">
-            <span className="lo-country-filter-label">ประเภท</span>
-            <div className="lo-country-filter-select">
-              <SelectField value={typeFilter} onChange={setTypeFilter} options={typeOptions} />
-            </div>
-          </div>
-          <div className="lo-country-filter">
-            <span className="lo-country-filter-label">สถานะ</span>
-            <div className="lo-country-filter-select">
-              <SelectField value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
-            </div>
-          </div>
-          <div className="lo-country-filter">
-            <span className="lo-country-filter-label">ประเทศ</span>
-            <div className="lo-country-filter-select">
-              <SelectField value={country} onChange={setCountry} options={countryOptions} searchable={countryOptions.length > 8} searchPlaceholder="พิมพ์ชื่อประเทศ..." />
-            </div>
-          </div>
+      {mainTab === 'import' && <>
+      {loadError && <p className="form-error" role="alert">
+          {loadError}
+        </p>}
+
+      <UploadPanel onUploaded={load} onManualAdd={() => setAddingImport(true)} />
+
+      {/* ใช้การ์ดชุดเดียวกับหน้า Stock IT Controller ไม่ได้ก๊อปสไตล์มาเขียนซ้ำ
+          แก้ที่เดียวจะเปลี่ยนทั้งสองหน้า */}
+      <div className="sic-stats">
+        {[{
+        th: 'ใบอนุญาตนำเข้า',
+        en: 'Import Licenses',
+        value: importStats.total,
+        tone: 'plain',
+        icon: <DocumentTextIcon className="size-5" />
+      }, {
+        th: 'ใกล้หมดอายุ',
+        en: 'Near Expiry',
+        value: importStats.nearExpiry,
+        tone: 'warn',
+        icon: <ClockIcon className="size-5" />
+      }, {
+        th: 'หมดอายุแล้ว',
+        en: 'Expired',
+        value: importStats.expired,
+        tone: 'danger',
+        icon: <XCircleIcon className="size-5" />
+      }].map(s => <div className={`sic-stat sic-stat-${s.tone}`} key={s.th}>
+            <span className="sic-stat-icon">{s.icon}</span>
+            <span className="sic-stat-text">
+              <span className="sic-stat-th">{s.th}</span>
+              <span className="sic-stat-en">{s.en}</span>
+            </span>
+            <span className="sic-stat-value">
+              {s.value ?? 0}
+              <span className="sic-stat-unit">ใบ</span>
+            </span>
+          </div>)}
+      </div>
+
+      {/* แถวกรองตาราง ช่องค้นหายาวสุดอยู่ซ้าย ตามด้วยตัวกรองที่มีไอคอนกำกับ
+          แล้วปิดท้ายด้วยปุ่มรีเฟรช/ล้างข้อมูลที่ย้ายลงมาจากหัวหน้า
+          จำนวนรายการต่อหน้าย้ายไปอยู่กับแถบแบ่งหน้าใต้ตาราง ซึ่งเป็นเรื่องเดียวกัน */}
+      <div className="lo-toolbar">
+        <div className="lo-search">
+          <MagnifyingGlassIcon className="size-5 lo-search-icon" />
+          <input className="lo-search-input" type="text" placeholder="ค้นหาเลขที่ใบอนุญาตนำเข้า / อินวอยซ์ / ประเทศ / รุ่น ..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <input className="wh-search" type="text" placeholder="กรองตาราง — เลขใบอนุญาต / ประเทศ / รุ่น" value={search} onChange={e => setSearch(e.target.value)} />
+
+        <div className="lo-filter-chip">
+          <GlobeAltIcon className="size-5 lo-filter-chip-icon" />
+          <span className="lo-filter-chip-label">ประเทศ :</span>
+          <SelectField value={country} onChange={setCountry} options={countryOptions} searchable={countryOptions.length > 8} searchPlaceholder="พิมพ์ชื่อประเทศ..." />
+        </div>
+
+        <div className="lo-filter-chip">
+          <FunnelIcon className="size-5 lo-filter-chip-icon" />
+          <span className="lo-filter-chip-label">สถานะ :</span>
+          <SelectField value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
+        </div>
+
+        <div className="lo-head-actions">
+          <button className="wh-modal-cancel" onClick={load} disabled={loading}>
+            <ArrowPathIcon className="size-4" /> รีเฟรช
+          </button>
+          <button className="wh-modal-cancel lo-clear-btn" onClick={handleClear} disabled={loading || clearing}>
+            <TrashIcon className="size-4" /> {clearing ? 'กำลังลบ...' : 'ลบข้อมูล'}
+          </button>
+        </div>
       </div>
 
       <div className="wh-table-card">
@@ -1616,22 +1353,19 @@ export default function LicenseOverviewPage() {
           <thead>
             <tr>
               <th>ลำดับ</th>
-              <th>ประเภท</th>
-              <th>เลขใบอนุญาตปัจจุบัน</th>
+              <th>เลขใบอนุญาตนำเข้า</th>
+              <th>เลขอินวอยซ์นำเข้า</th>
               <th>ประเทศ</th>
               <th>จำนวนเครื่อง</th>
               <th>วันที่ออกใบอนุญาต</th>
               <th>วันหมดอายุ</th>
-              <th>ครบกำหนดยื่นต่ออายุ</th>
               <th>สถานะ / จำนวนวัน</th>
-              <th>ต่ออายุ</th>
-              <th>ต่ออายุล่าสุด</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {loading && <tr>
-                <td colSpan={12} className="wh-empty-cell">
+                <td colSpan={9} className="wh-empty-cell">
                   กำลังโหลดข้อมูล...
                 </td>
               </tr>}
@@ -1642,12 +1376,10 @@ export default function LicenseOverviewPage() {
                   <td className="wh-cell-head" data-label="ลำดับ">
                     {(page - 1) * pageSize + i + 1}
                   </td>
-                  <td data-label="ประเภท">{LICENSE_TYPE_LABEL[r.licenseType] || r.licenseType}</td>
-                  <td className="il-mono" data-label="เลขใบอนุญาตปัจจุบัน">
+                  <td className="il-mono" data-label="เลขใบอนุญาตนำเข้า">
                     <strong>{r.currentLicenseNo}</strong>
-                    {r.groupNo && <span className={'lo-group-chip' + (r.status === 'COMPLETED' ? ' lo-group-chip-done' : '')} title="คอลัมน์ NO. ในชีตต่ออายุ">{groupNoLabel(r.groupNo)}</span>}
-                    {r.renewalCount > 0 && <span className="lo-from">จาก {r.originalLicenseNo}</span>}
                   </td>
+                  <td className="il-mono" data-label="เลขอินวอยซ์นำเข้า">{r.invoiceNo || DASH}</td>
                   <td data-label="ประเทศ">{r.country ? countryDisplay(r.country) : DASH}</td>
                   <td className="lo-cell-num" data-label="จำนวนเครื่อง">
                     {r.items > 0 ? <>
@@ -1661,77 +1393,51 @@ export default function LicenseOverviewPage() {
                       </> : DASH}
                     {/* REMAIN ยังเท่ากับ STOCK = ไม่เคยตัดของออกจากใบนี้เลยสักเครื่อง
                         ต่างจาก "รายการคงค้าง" ที่ตัดไปบ้างแล้วเหลือเศษขายไม่ออก */}
-                    {r.untouchedStock && <span className="lo-flag-untouched" title={`ยังไม่เคยนำของออกจากใบนี้เลย — คงเหลือ ${r.remain} จากสต็อก ${r.stock} เครื่อง`}>
-                        ยังไม่ได้นำของออก
-                      </span>}
                   </td>
                   <td data-label="วันที่ออกใบอนุญาต">{formatThaiDate(r.issueDate)}</td>
                   <td data-label="วันหมดอายุ">{formatThaiDate(r.expiryDate)}</td>
-                  <td data-label="ครบกำหนดยื่นต่ออายุ">
-                    {r.leadDate ? <>
-                        {formatThaiDate(r.leadDate)}
-                        <span className={'lo-lead-note' + (r.leadDaysLeft < 0 ? ' lo-lead-over' : '')}>
-                          {r.leadDaysLeft < 0 ? `เลยกำหนดยื่น ${Math.abs(r.leadDaysLeft)} วัน` : r.leadDaysLeft === 0 ? 'ครบกำหนดยื่นวันนี้' : `เหลือ ${r.leadDaysLeft} วัน`}
-                        </span>
-                      </> : DASH}
-                  </td>
                   <td data-label="สถานะ / จำนวนวัน">
                     {statusBadge(r.status, r.daysLeft)}
                     {licenseDaysHint(r.status, r.daysLeft) && <span className="lo-days">{licenseDaysHint(r.status, r.daysLeft)}</span>}
                     {/* ใบนำออกใต้ใบนำเข้านี้หมดอายุครบทุกสายแล้ว แต่ใบนำเข้ายังใช้ได้และของยังค้าง
                         สถานะของใบจะขึ้นว่า "ปกติ" ตามวันหมดอายุของตัวมันเอง ซึ่งอ่านแล้วเข้าใจผิดได้
                         ว่าไม่มีอะไรต้องทำ ทั้งที่ตอนนี้ส่งของไม่ได้จริง ๆ เพราะไม่มีใบนำออกที่ใช้ได้ */}
-                    {r.exportRenewalOverdue && <span className="lo-flag-overdue" title="ใบนำออกใต้ใบนี้หมดอายุครบทุกใบแล้ว แต่ยังมีเครื่องค้างอยู่ — ต้องยื่นขอใบนำออกใบใหม่ก่อนจึงจะส่งของได้">
-                        ต้องยื่นใบนำออกใบใหม่
-                      </span>}
-                    {/* ใบที่คนกดอนุมัติปิด ต้องบอกว่าใครปิด ไม่งั้นอ่านย้อนหลังไม่ออก
-                        ว่าใบนี้จบเพราะของหมด หรือเพราะมีคนตัดสินใจปิดทั้งที่ของยังค้าง */}
+                    {/* ไม่ขึ้นบรรทัดบอกว่าใครกดปิดในตาราง ช่องนี้แคบและอ่านเร็ว
+                        ใครปิดตอนไหนด้วยเหตุผลอะไร ดูได้ที่ปุ่มรายละเอียดและใน audit log */}
                     {/* ยังไม่ได้กรอก REMAIN = ยังไม่รู้ด้วยซ้ำว่าของค้างเท่าไร
                         คนละเรื่องกับ "ยังไม่เสร็จสิ้น" ซึ่งรู้ยอดแล้วแต่ของยังไม่หมด
                         อย่างหลังแก้ด้วยการกดปิดใบ อย่างนี้แก้ด้วยการไปกรอกตัวเลข */}
                     {/* ยอดที่คนกรอกไม่ตรงกับที่ระบบนับจากการสแกนจ่ายของจริง
                         ไม่บอกว่าฝั่งไหนผิด เพราะผิดได้ทั้งคู่ — คนกรอกพลาด หรือ WH ลืมสแกน
                         บอกแค่ว่าต่างกันเท่าไร ให้คนไปตรวจเอง */}
-                    {r.remainMismatch && <span className="lo-flag-overdue" title={r.remainMismatchNote}>
-                        ยอดไม่ตรงกับระบบ
-                      </span>}
-                    {r.remainMissing && !r.manualClosed && <span className="lo-flag-untouched" title="ทะเบียนใบนี้ยังไม่มีตัวเลขในช่อง REMAIN — ระบบจึงบอกไม่ได้ว่าเหลือของกี่เครื่อง และยังปิดใบให้เองไม่ได้">
-                        ยังไม่ได้ระบุจำนวน
-                      </span>}
-                    {r.manualClosed && <span className="lo-days" title={[r.manualClosedBy && `ปิดโดย ${r.manualClosedBy}`, r.manualCloseNote].filter(Boolean).join(' · ') || 'ปิดโดยการอนุมัติ'}>
-                        ปิดโดยอนุมัติ{r.manualClosedBy ? ` (${r.manualClosedBy})` : ''}
-                      </span>}
-                  </td>
-                  <td data-label="ต่ออายุ">{r.renewalCount ?? 0} ครั้ง</td>
-                  <td data-label="ต่ออายุล่าสุด">
-                    {r.lastRenewalDate ? formatThaiDate(r.lastRenewalDate) : DASH}
                   </td>
                   <td className="wh-cell-action">
-                    <div className="lo-row-actions">
-                      {/* อนุมัติปิดใบวางไว้ก่อนปุ่มรายละเอียด เพราะเป็นงานที่ต้องทำ
-                          ส่วนรายละเอียดเป็นแค่การดู ขึ้นเฉพาะใบที่ของยังค้างและยังไม่ปิด
-                          กดแล้วเปิดกล่องรายละเอียดให้กรอกเหตุผลก่อน ไม่ปิดทันทีจากตาราง
-                          เพราะการปิดใบทั้งที่ของค้างควรต้องบอกเหตุผลไว้เสมอ */}
-                      {!r.completed && r.hasLedger && !r.stockDrained && !r.remainMissing && !r.remainInvalid && <button className="tsf-action-btn lo-close-btn" onClick={() => setCloseTarget(r)} disabled={busy} title={`อนุมัติปิดใบ ${r.currentLicenseNo} ทั้งที่ยังมีของค้าง`}>
-                          อนุมัติปิดใบ
+                    {/* ใช้ปุ่มชุดเดียวกับตารางใบนำออก สองตารางนี้อยู่คนละแท็บของหน้าเดียวกัน
+                        คนสลับไปมาตลอด ปุ่มคนละแบบทำให้รู้สึกเหมือนคนละระบบ */}
+                    <div className="elp-actions">
+                      {/* กดปิดงานเอง — ใบที่ของยังค้างแต่คนหน้างานรู้ว่าจบแล้ว
+                          ระบบปิดให้เองได้ทางเดียวคือของบนใบหมดจริง (REMAIN = 0)
+                          ที่เหลือต้องมีคนตัดสินใจ เพราะ "หมดอายุ" กับ "งานจบ" คนละเรื่องกัน
+                          ใบที่เสร็จสิ้นไปแล้วไม่ต้องมีปุ่มนี้ ไม่มีอะไรให้กดซ้ำ */}
+                      {!r.manualClosed && r.status !== 'COMPLETED' && <button type="button" className="elp-btn-row" onClick={() => closeRow(r)} disabled={busy || reopening || !!closingKey} title={`ปิดงานใบ ${r.currentLicenseNo}`}>
+                          <CheckCircleIcon className="size-4" /> {closingKey === rowKey ? 'กำลังบันทึก...' : 'เสร็จสิ้น'}
                         </button>}
                       {/* ปิดไปแล้วก็ต้องถอยกลับได้ ไม่งั้นกดพลาดครั้งเดียวแก้ไม่ได้ */}
-                      {r.manualClosed && <button className="tsf-action-btn lo-close-btn" onClick={() => reopenRow(r)} disabled={busy || reopening} title={`ยกเลิกการปิดใบ ${r.currentLicenseNo}`}>
-                          ยกเลิกปิดใบ
+                      {r.manualClosed && <button type="button" className="elp-btn-row" onClick={() => reopenRow(r)} disabled={busy || reopening} title={`ยกเลิกการปิดใบ ${r.currentLicenseNo}`}>
+                          <ArrowPathIcon className="size-4" /> ยกเลิกปิดใบ
                         </button>}
-                      <button className="tsf-action-btn" onClick={() => setDetailTarget(r)} disabled={busy}>
-                        รายละเอียด
+                      <button type="button" className="elp-btn-row" onClick={() => setDetailTarget(r)} disabled={busy}>
+                        <EyeIcon className="size-4" /> รายละเอียด
                       </button>
-                      <button className="tsf-action-btn lo-delete-btn" onClick={() => handleDelete(r)} disabled={busy} title={`ลบใบอนุญาต ${r.currentLicenseNo}`}>
-                        <TrashIcon className="size-4" />
-                        <span>{busy ? 'กำลังลบ...' : 'ลบ'}</span>
+                      <button type="button" className="elp-btn-row elp-btn-row-del" onClick={() => handleDelete(r)} disabled={busy} title={`ลบใบอนุญาต ${r.currentLicenseNo}`}>
+                        <TrashIcon className="size-4" /> {busy ? 'กำลังลบ...' : 'ลบ'}
                       </button>
                     </div>
                   </td>
                 </tr>;
             })}
             {!loading && filtered.length === 0 && <tr>
-                <td colSpan={12} className="wh-empty-cell">
+                <td colSpan={9} className="wh-empty-cell">
                   {rows.length === 0 ? 'ยังไม่มีข้อมูลใบอนุญาต — อัปโหลดไฟล์ด้านบนก่อน' : 'ไม่พบรายการตามตัวกรอง'}
                 </td>
               </tr>}
@@ -1740,12 +1446,32 @@ export default function LicenseOverviewPage() {
       </div>
 
       {!loading && filtered.length > 0 && <div className="tsf-pagination">
-          <span className="wh-subtitle" style={{
-        fontSize: 13
-      }}>
-            แสดง {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filtered.length)} จาก{' '}
-            {filtered.length} รายการ
-          </span>
+          <div className="lo-page-info">
+            <div className="tsf-history-pagesize">
+              <div className="wh-pagesize-select">
+                <SelectField value={pageSize} onChange={setPageSize} options={[{
+              value: 10,
+              label: '10'
+            }, {
+              value: 25,
+              label: '25'
+            }, {
+              value: 50,
+              label: '50'
+            }, {
+              value: 100,
+              label: '100'
+            }]} />
+              </div>
+              รายการต่อหน้า
+            </div>
+            <span className="wh-subtitle" style={{
+          fontSize: 13
+        }}>
+              แสดง {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filtered.length)} จาก{' '}
+              {filtered.length} รายการ
+            </span>
+          </div>
           <div className="tsf-pagination-buttons">
             <button className="wh-modal-cancel" onClick={() => goToPage(1)} disabled={page === 1}>
               <ChevronDoubleLeftIcon className="size-4" />
@@ -1766,8 +1492,14 @@ export default function LicenseOverviewPage() {
         </div>}
 
       <LicenseDetailModal target={detailTarget} onClose={() => setDetailTarget(null)} onChanged={load} />
-      <LicenseCloseModal target={closeTarget} onClose={() => setCloseTarget(null)} onDone={load} />
 
-      <ClearDataModal open={clearOpen} busy={clearing} onClose={() => !clearing && setClearOpen(false)} onClear={handleClear} />
+
+      {addingImport && <AddImportLicenseModal onClose={() => setAddingImport(false)} onSaved={() => {
+      setAddingImport(false);
+      load();
+      setLicReload(n => n + 1);
+    }} />}
+      </>}
+      </div>
     </AppShell>;
 }

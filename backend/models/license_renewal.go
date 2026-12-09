@@ -71,6 +71,13 @@ type LicenseRenewal struct {
 	FileName   string `gorm:"column:file_name;size:255"`
 	UploadDate time.Time
 
+	// UpdatedAt = แตะแถวนี้ครั้งล่าสุดเมื่อไหร่ (GORM ใส่ให้เองทุกครั้งที่สร้างหรือแก้)
+	//
+	// ใช้เรียงให้รายการที่เพิ่งบันทึกหรือเพิ่งแก้ขึ้นหน้าแรก
+	// UploadDate บอกแค่ตอนสร้าง แก้ทีหลังแล้วไม่ขยับ จึงใช้แทนกันไม่ได้
+	// แถวเก่าที่มีอยู่ก่อนเพิ่มคอลัมน์นี้จะเป็นค่าว่าง ตอนเรียงจึงถอยไปใช้ UploadDate แทน
+	UpdatedAt time.Time `gorm:"column:updated_at;index"`
+
 	SortOrder int64 `gorm:"column:sort_order;index;default:0"`
 
 	UserID uint

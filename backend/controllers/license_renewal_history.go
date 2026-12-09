@@ -270,8 +270,34 @@ func ledgerCountryCovers(a, b []string) bool {
 	return true
 }
 
+// LedgerBranch = สายประเทศหนึ่งสายของโซ่ใบอนุญาต
+//
+// Countries = ชุดประเทศของสาย เรียงแล้ว เช่น ["MALAYSIA"]
+//
+//	ว่าง = โซ่นี้ไม่ได้แตกสาย ทุกแถวอยู่สายเดียวกันหมด
+//
+// Index = ตำแหน่งของแถวใน list ที่ส่งเข้ามา
+type LedgerBranch struct {
+	Countries []string
+	Index     []int
+}
+
 // ledgerBranchIndexes: แยกโซ่ 1 โซ่ออกเป็นสายตามประเทศ
 // คืนเป็น "ตำแหน่งของแถวใน list" เพื่อให้ผู้เรียกแมปกลับไปยัง index ของตัวเองได้
+func ledgerBranchIndexes(list []models.LicenseRenewal) [][]int {
+	branches := ledgerBranchList(list)
+	out := make([][]int, 0, len(branches))
+	for _, b := range branches {
+		out = append(out, b.Index)
+	}
+	return out
+}
+
+// ledgerBranchList: เหมือน ledgerBranchIndexes แต่ติดชื่อประเทศของแต่ละสายมาด้วย
+//
+// ผู้เรียกที่รู้ว่าตัวเองกำลังตามประเทศไหนอยู่ (เช่น การสืบจาก S/N ซึ่งรู้ประเทศ
+// ปลายทางของเครื่องอยู่แล้ว) ต้องใช้ชื่อสายเพื่อเลือกสายให้ถูก ไม่ใช่หยิบสายแรก
+// หรือหยิบแถวที่ออกใบล่าสุดข้ามสาย
 //
 // กติกา:
 //   - สายจริง = ชุดประเทศที่ไม่ได้ครอบชุดอื่นไว้
@@ -279,11 +305,12 @@ func ledgerCountryCovers(a, b []string) bool {
 //     แต่เป็นช่วงที่ยังไม่แตกสาย = ต้นทางร่วมของทุกสายที่แตกออกมาทีหลัง
 //   - แถวต้นทางร่วม และแถวที่ไม่ได้กรอกประเทศ ใส่เข้าไปในทุกสายที่เกี่ยวข้อง
 //   - โซ่ที่ทุกแถวเป็นชุดประเทศเดียวกัน คืนสายเดียว = พฤติกรรมเดิมทุกอย่าง
-func ledgerBranchIndexes(list []models.LicenseRenewal) [][]int {
+func ledgerBranchList(list []models.LicenseRenewal) []LedgerBranch {
 	all := make([]int, len(list))
 	for i := range list {
 		all[i] = i
 	}
+	whole := []LedgerBranch{{Index: all}}
 
 	var keys []string
 	sets := map[string][]string{}
@@ -299,7 +326,7 @@ func ledgerBranchIndexes(list []models.LicenseRenewal) [][]int {
 		}
 	}
 	if len(keys) <= 1 {
-		return [][]int{all}
+		return whole
 	}
 
 	var leaves []string
@@ -316,10 +343,10 @@ func ledgerBranchIndexes(list []models.LicenseRenewal) [][]int {
 		}
 	}
 	if len(leaves) <= 1 {
-		return [][]int{all}
+		return whole
 	}
 
-	out := make([][]int, 0, len(leaves))
+	out := make([]LedgerBranch, 0, len(leaves))
 	for _, lf := range leaves {
 		var idx []int
 		for i, r := range list {
@@ -330,11 +357,11 @@ func ledgerBranchIndexes(list []models.LicenseRenewal) [][]int {
 			}
 		}
 		if len(idx) > 0 {
-			out = append(out, idx)
+			out = append(out, LedgerBranch{Countries: sets[lf], Index: idx})
 		}
 	}
 	if len(out) == 0 {
-		return [][]int{all}
+		return whole
 	}
 	return out
 }

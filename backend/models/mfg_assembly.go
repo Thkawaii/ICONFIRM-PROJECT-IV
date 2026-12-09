@@ -58,8 +58,19 @@ type MFGAssembly struct {
 
 	// ImportLicenseNo / ExportLicenseNo: เติมตอนอ่าน จากทะเบียนใบอนุญาตนำเข้า
 	// จับด้วย S/N ของ IT Controller ที่สแกนไว้ ใช้ในตาราง QA และไฟล์ export
+	//
+	// ExportLicenseNo เป็นใบ "รอบล่าสุดที่ต่ออายุ" ซึ่งอ่านจากชีตต่ออายุ
+	// ไม่ใช่คอลัมน์เลขใบนำออกในบัญชีแสดงหมายเลขเครื่อง (ภาพ ณ วันที่ยื่นเอกสาร
+	// ซึ่งไม่ขยับตามการต่ออายุ) — ดู license_chain_index.go
 	ImportLicenseNo string `gorm:"-"`
 	ExportLicenseNo string `gorm:"-"`
+
+	// LicenseSpecChange = "Specification Change (Indonesia → Malaysia)"
+	//
+	// มีค่าเมื่อแผนผลิตล่าสุดของเครื่องคันนี้ระบุประเทศไม่ตรงกับทะเบียนใบนำเข้า
+	// ว่าง = ไม่มีการเปลี่ยน หรือไม่มีเครื่องคันนี้ในแผน
+	LicenseSpecChange string `gorm:"-"`
+
 	WHRequired    bool   `gorm:"-"`
 	WHPartType    string `gorm:"-"`
 	WHMatchStatus string `gorm:"-"`

@@ -61,10 +61,16 @@ func main() {
 		// เรื่องนี้สำคัญขึ้นมากตั้งแต่หน้าเว็บกับ API ใช้ origin เดียวกัน
 		// เพราะเดิมเรียกผิดจะไม่เจอเซิร์ฟเวอร์ตั้งแต่แรก แต่ตอนนี้เจอและตอบ 200
 		r.NoRoute(func(c *gin.Context) {
-			accept := c.GetHeader("Accept")
-			wantsHTML := c.Request.Method == http.MethodGet &&
-				(accept == "" || strings.Contains(accept, "text/html") || strings.Contains(accept, "*/*"))
-			if !wantsHTML {
+			// แยกให้ออกว่า "คนพิมพ์ URL / กด refresh" กับ "โค้ดเรียก API" ต่างกัน
+			//
+			// เดิมดูแค่ Accept ซึ่ง fetch() ส่ง */* มาเป็นค่าเริ่มต้น เลยนับเป็นขอหน้าเว็บ
+			// ผลคือเรียก API ที่ยังไม่มีบนเซิร์ฟเวอร์ (เช่นลืม build ใหม่) จะได้ index.html
+			// กลับมาพร้อมสถานะ 200 หน้าเว็บจึงบอกได้แค่ว่า "ได้หน้าเว็บมา" ไม่รู้ว่าเพราะอะไร
+			//
+			// Sec-Fetch-Dest บอกตรง ๆ ว่าเบราว์เซอร์ขออะไร
+			//   document = เปิดหน้า  →  คืน index.html
+			//   empty    = fetch()   →  คืน 404 พร้อมบอกว่าเส้นทางไหนหาย
+			if !wantsHTMLPage(c.Request.Method, c.GetHeader("Sec-Fetch-Dest"), c.GetHeader("Accept")) {
 				c.JSON(http.StatusNotFound, gin.H{
 					"message": "ไม่พบเส้นทางนี้: " + c.Request.Method + " " + c.Request.URL.Path,
 				})
@@ -102,4 +108,17 @@ func main() {
 	if err := r.Run(":" + port); err != nil {
 		log.Fatalf("[server] เปิดเซิร์ฟเวอร์ไม่สำเร็จ: %v", err)
 	}
+}
+
+// wantsHTMLPage: คำขอนี้คือการเปิดหน้าเว็บ หรือโค้ดเรียก API
+//
+//	document = เบราว์เซอร์เปิดหน้า/กด refresh  → คืน index.html
+//	empty    = fetch() เรียก API               → คืน 404 พร้อมบอกเส้นทางที่หาย
+//
+// เบราว์เซอร์เก่าที่ไม่ส่ง Sec-Fetch-Dest ให้ดูจาก Accept แทน
+// โดยนับเฉพาะที่ขอ text/html ตรง ๆ ไม่นับ */* เพราะนั่นคือค่าเริ่มต้นของ fetch()
+func wantsHTMLPage(method, secFetchDest, accept string) bool {
+	navigating := secFetchDest == "document" ||
+		(secFetchDest == "" && strings.Contains(accept, "text/html"))
+	return method == http.MethodGet && navigating
 }

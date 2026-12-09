@@ -87,7 +87,8 @@ func SetupRoutes(r *gin.Engine) {
 		mfgFlow.POST("/confirm", controllers.ConfirmFlowAssembly)
 	}
 
-	// Import / Export License: ไม่มีการแก้ไขในตาราง — LOG แก้/ลบข้อมูลใน Excel แล้วอัปโหลดไฟล์เดิมอีกครั้ง
+	// Import License: ข้อมูลเข้าได้สองทาง — อัปไฟล์ Excel หรือกรอกในระบบ (manual)
+	// ส่วนการแก้ข้อมูลเดิมยังทำผ่านไฟล์: LOG แก้ใน Excel แล้วอัปโหลดไฟล์เดิมอีกครั้ง
 	importLicense := auth.Group("/import-license")
 	importLicense.Use(middleware.RoleMiddleware("WH", "LOG"))
 	{
@@ -99,6 +100,9 @@ func SetupRoutes(r *gin.Engine) {
 		manage.Use(middleware.RoleMiddleware("LOG"))
 		{
 			manage.POST("/upload", controllers.UploadImportLicenseItems)
+
+			// กรอกบัญชีใบอนุญาตนำเข้าเองในระบบ สำหรับล็อตเล็กที่ไม่คุ้มกับการทำไฟล์
+			manage.POST("/manual", controllers.CreateImportLicenseItems)
 			manage.POST("/preview", controllers.PreviewImportLicenseMapping)
 			manage.POST("/verify", controllers.VerifyImportLicenseCode)
 			manage.POST("/renew", controllers.RenewImportLicense)
@@ -119,11 +123,44 @@ func SetupRoutes(r *gin.Engine) {
 		licenseRenewal.DELETE("", controllers.ClearLicenseRenewals)
 
 		// แก้ / ลบแถวในตารางโดยตรง ไม่ต้องแก้ไฟล์ Excel แล้วอัปใหม่
-		//
-		// ไม่มีปลายทางสำหรับ "เพิ่มใบอนุญาต" แล้ว — ไฟล์ Excel คือความจริงของตารางนี้
-		// การเพิ่มแถวจากในระบบทำให้มีแถวที่ไฟล์ไม่รู้จัก แล้วชนกับไฟล์ตอนอัปรอบถัดไป
 		licenseRenewal.PATCH("/:id", controllers.UpdateLicenseRenewal)
 		licenseRenewal.DELETE("/:id", controllers.DeleteLicenseRenewal)
+
+		// เพิ่มใบอนุญาตนำออก และต่ออายุ จากในระบบ (หน้า LOG แท็บใบอนุญาตนำออก)
+		//
+		// บังคับกรอกเลขใบนำออกเสมอและห้ามซ้ำ เพราะเลขนั้นคือคีย์ที่ใช้จับคู่
+		// ตอนอัปไฟล์ Excel แถวที่กรอกเองจึงถูกไฟล์เขียนทับในที่เดิม ไม่เกิดแถวซ้ำ
+		licenseRenewal.GET("/import-options", controllers.GetImportLicenseOptions)
+		licenseRenewal.POST("", controllers.CreateLicenseExport)
+		licenseRenewal.POST("/:id/renew", controllers.RenewLicenseExport)
+
+		// รายงานใบอนุญาตที่ยังคงเหลือ — ใบไหนเหลือโควต้าเท่าไหร่ที่ยังไม่ได้ใช้
+		licenseRenewal.GET("/export", controllers.ExportLicenseRemaining)
+	}
+
+	// Stock IT Controller — ยอดคงเหลือ และการตัดสต็อกตาม Invoice (หน้า LOG)
+	//
+	// ยอดคงเหลืออ่านจาก license_renewals ชุดเดียวกับแท็บใบอนุญาตนำออก
+	// ไม่ได้แยกเก็บอีกตาราง จึงไม่มีทางที่สองหน้าจะโชว์ยอดไม่ตรงกัน
+	itController := auth.Group("/it-controller")
+	itController.Use(middleware.RoleMiddleware("LOG", "ADMIN"))
+	{
+		itController.GET("/stock", controllers.GetITControllerStock)
+
+		// รายชื่อเครื่องใต้ใบนำเข้าใบหนึ่ง ใช้ตอนเลือกเครื่องในฟอร์มตัดสต็อก
+		itController.GET("/units", controllers.GetITControllerUnits)
+
+		// Invoice ใบนี้จ่าย IT Controller ของใบนำเข้าใบนั้นไปกี่เครื่อง
+		// ใช้เติมช่องจำนวนในฟอร์มตัดสต็อกให้อัตโนมัติ
+		itController.GET("/invoice", controllers.GetITControllerInvoice)
+		itController.GET("/deductions", controllers.GetITControllerDeductions)
+		itController.POST("/deductions", controllers.CreateITControllerDeduction)
+
+		// แก้ไขรายการที่ตัดไปแล้ว — เลขที่/วันที่ Invoice, จำนวนที่ใช้, หมายเลขเครื่อง
+		// เผื่อกรณีพิมพ์ผิด ของเดิมต้องยกเลิกรายการแล้วบันทึกใหม่ทั้งใบ
+		itController.PATCH("/deductions/:id", controllers.UpdateITControllerDeduction)
+		itController.DELETE("/deductions/:id", controllers.DeleteITControllerDeduction)
+		itController.GET("/export", controllers.ExportITControllerStock)
 	}
 
 	// อัปโหลดไฟล์เดียว ลงให้ครบทั้ง 3 ชีต ในคำขอเดียว
@@ -168,6 +205,7 @@ func SetupRoutes(r *gin.Engine) {
 		licenseOverview.GET("/serials", controllers.GetLicenseSerials)
 		// ยอดนำเข้า vs ยอดที่ WH จ่ายออกจริง แยกตามใบนำเข้า
 		licenseOverview.GET("/serial-summary", controllers.GetSerialStatusSummary)
+		licenseOverview.GET("/close", controllers.ListManualCloses)
 		licenseOverview.POST("/close", controllers.CloseLicenseManually)
 		licenseOverview.DELETE("/close", controllers.ReopenLicenseManually)
 	}
@@ -225,6 +263,10 @@ func SetupRoutes(r *gin.Engine) {
 		// QA ดูรายการที่ Matched ของ WH / MFG (อ่านอย่างเดียว)
 		qa.GET("/wh", controllers.GetPartChecks)
 		qa.GET("/mfg", controllers.GetMFGAssemblies)
+
+		// หมายเลขการผลิต (Manufacture Serial) ของแต่ละหมายเลขเครื่อง
+		// มาจากบัญชีแสดงหมายเลขเครื่องที่แนบกับใบอนุญาตนำเข้า
+		qa.GET("/manufacture-serial", controllers.GetQAManufactureSerials)
 	}
 
 	auditLog := auth.Group("/audit-log")

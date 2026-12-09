@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -39,7 +38,12 @@ import (
 // SerialTrace = ผลการสืบของเครื่องหนึ่งเครื่อง
 type SerialTrace struct {
 	SerialNo string `json:"serialNo"`
-	PartNo   string `json:"partNo"`
+
+	// ProductionNo = หมายเลขการผลิตของเครื่องตัวนั้น มาคู่กับ S/N ในบัญชีเสมอ
+	// คนหน้างานใช้เลขนี้เทียบกับตัวเครื่องจริง ไม่ใช่ใช้ S/N อย่างเดียว
+	ProductionNo string `json:"productionNo,omitempty"`
+
+	PartNo string `json:"partNo"`
 
 	ImportLicenseNo string     `json:"importLicenseNo"`
 	ImportIssueDate *time.Time `json:"importIssueDate,omitempty"`
@@ -53,10 +57,44 @@ type SerialTrace struct {
 	// DaysLeft = จำนวนวันก่อนใบนำออกหมดอายุ ติดลบ = หมดไปแล้วกี่วัน
 	DaysLeft *int `json:"daysLeft,omitempty"`
 
-	// RenewalCount = ต่ออายุมาแล้วกี่รอบ (นับแถวในชีตต่ออายุ ลบรอบแรก)
+	// RenewalCount = ต่ออายุมาแล้วกี่รอบ (นับแถวในสายประเทศของเครื่องนี้ ลบรอบแรก)
 	RenewalCount int `json:"renewalCount"`
 
 	ExportCountry string `json:"exportCountry"`
+
+	// PlanCountry = ประเทศปลายทางตาม "แผนผลิตล่าสุด" ของเครื่องที่กล่องนี้ถูกจ่ายให้
+	//
+	// เครื่องเปลี่ยนประเทศระหว่างทางได้ (spec change) — แผน PCP รอบแรกลง Indonesia
+	// รอบหลังแก้เป็น Malaysia แล้วอัปไฟล์ทับ ส่วนทะเบียนใบอนุญาตนำเข้าไม่ขยับตาม
+	// เพราะเป็นภาพ ณ วันที่ยื่นเอกสาร ExportCountry จึงค้างอยู่ที่ Indonesia ตลอด
+	//
+	// ว่าง = ยังไม่ได้จ่ายกล่องนี้ให้เครื่องไหน หรือเครื่องนั้นไม่มีในแผน
+	// มีค่า = ให้ใช้ค่านี้แสดงผลแทน ExportCountry
+	PlanCountry string `json:"planCountry,omitempty"`
+
+	// CountryChanged = แผนล่าสุดบอกประเทศไม่ตรงกับทะเบียนใบอนุญาตนำเข้า
+	//
+	// รูปแบบคงที่: "Specification Change (ของเดิม → ของใหม่)"
+	// เช่น Specification Change (Indonesia → Malaysia)
+	//
+	// ไม่ใช่ข้อผิดพลาด เป็นเรื่องปกติของเครื่องที่ถูก spec change
+	// แต่ต้องบอกให้เห็น ไม่ใช่เปลี่ยนค่าที่แสดงเงียบ ๆ แล้วให้คนสงสัยเอง
+	//
+	// เขียนสั้นแบบนี้เพราะคนหน้างานเรียกเหตุการณ์นี้ว่า spec change อยู่แล้ว
+	// ประโยคยาวที่อธิบายว่าไฟล์ไหนเขียนอะไรไว้ ต้องอ่านทั้งบรรทัดจึงรู้ว่าเปลี่ยนจากอะไรเป็นอะไร
+	CountryChanged string `json:"countryChanged,omitempty"`
+
+	// BranchCountry = สายประเทศในชีตต่ออายุที่หยิบใบนำออกมาแสดง
+	//
+	// ว่าง = ใบนำเข้าใบนี้ไม่ได้แตกสาย เลขที่แสดงคือสายเดียวที่มี
+	// มีค่า = ใบนี้แบ่งโควต้าหลายประเทศ และนี่คือสายที่ตรงกับปลายทางของเครื่อง
+	BranchCountry string `json:"branchCountry,omitempty"`
+
+	// CountryNote = ใบแตกหลายสาย แต่จับคู่สายกับปลายทางของเครื่องไม่ได้
+	//
+	// แยกจาก Conflict เพราะคนละเรื่อง: อันนี้คือ "เลขที่แสดงอาจไม่ใช่ของประเทศนี้"
+	// ส่วน Conflict คือ "บัญชีกับชีตต่ออายุบอกไม่ตรงกัน"
+	CountryNote string `json:"countryNote,omitempty"`
 
 	// IssuedAt = WH จ่ายเครื่องนี้ออกไปเมื่อไหร่ (nil = ยังไม่จ่าย)
 	IssuedAt  *time.Time `json:"issuedAt,omitempty"`
@@ -94,6 +132,115 @@ func latestRenewalOf(rows []models.LicenseRenewal) *models.LicenseRenewal {
 	return best
 }
 
+// ---------------------------------------------------------------------------
+// เครื่องหนึ่งเครื่องไปประเทศเดียว จึงต้องอ่านใบนำออกของสายนั้นสายเดียว
+//
+// ใบนำเข้าใบเดียวแบ่งโควต้าออกหลายประเทศได้ แล้วแต่ละประเทศเดินต่ออายุของตัวเอง
+// คนละรอบ คนละเลขใบ เช่น
+//
+//	E05036903112 (TOTAL 60)
+//	  INDONESIA  E05046900717 → ... → E05046901095   (ต่อมาแล้วหลายรอบ)
+//	  MALAYSIA   E05046900718 → ...                  (คนละสาย คนละเลข)
+//
+// ของเดิมหยิบ "แถวที่ออกใบล่าสุด" จากทุกแถวของใบนำเข้ารวมกัน เครื่องที่ส่งไป
+// MALAYSIA จึงได้เลขใบของ INDONESIA มาแสดง เพราะสายนั้นต่ออายุทีหลัง
+// วันหมดอายุ จำนวนวันที่เหลือ และจำนวนครั้งที่ต่อ ก็เป็นของสายที่ผิดตามไปทั้งชุด
+//
+// ทะเบียนเครื่องรู้ประเทศปลายทางของเครื่องอยู่แล้ว (คอลัมน์ ส่งออกไปประเทศ)
+// จึงเลือกสายให้ตรงก่อนแล้วค่อยหาใบล่าสุดภายในสายนั้น
+// ---------------------------------------------------------------------------
+
+// serialBranchRows: แถวต่ออายุเฉพาะสายประเทศที่เครื่องเครื่องนี้สังกัด
+//
+// คืนชื่อสายที่เลือกมาด้วย และคืนค่าว่างเมื่อใบไม่ได้แตกสาย (= ใช้ทุกแถวตามเดิม)
+// ลำดับการจับคู่:
+//
+//  1. ประเทศปลายทางของเครื่อง ตรงกับสายไหน — สัญญาณที่ตรงที่สุด
+//  2. ไม่รู้ประเทศ หรือไม่มีสายไหนตรง → ดูว่าเลขใบนำออกที่บัญชีกรอกไว้ อยู่สายไหน
+//  3. ยังจับไม่ได้ → คืนทุกแถวเหมือนเดิม พร้อมบอกว่าจับสายไม่ได้
+//     (เดาสายให้เงียบ ๆ อันตรายกว่า เพราะคนจะเชื่อเลขที่เห็น)
+func serialBranchRows(rows []models.LicenseRenewal, country, accountExportNo string) (picked []models.LicenseRenewal, branch string, matched bool) {
+	branches := ledgerBranchList(rows)
+	if len(branches) <= 1 {
+		return rows, "", true
+	}
+
+	if want := ledgerCountryNames(country); len(want) > 0 {
+		for _, b := range branches {
+			if ledgerCountryCovers(b.Countries, want) {
+				return ledgerPick(rows, b.Index), strings.Join(b.Countries, ", "), true
+			}
+		}
+	}
+
+	if strings.TrimSpace(accountExportNo) != "" {
+		for _, b := range branches {
+			for _, i := range b.Index {
+				if SameCode(rows[i].ExportLicenseNo, accountExportNo) {
+					return ledgerPick(rows, b.Index), strings.Join(b.Countries, ", "), true
+				}
+			}
+		}
+	}
+
+	return rows, "", false
+}
+
+// branchCountryList: ชื่อสายทั้งหมดของใบนำเข้าใบหนึ่ง ไว้บอกคนว่ามีสายอะไรให้เลือกบ้าง
+func branchCountryList(rows []models.LicenseRenewal) []string {
+	var out []string
+	for _, b := range ledgerBranchList(rows) {
+		if len(b.Countries) > 0 {
+			out = append(out, strings.Join(b.Countries, ", "))
+		}
+	}
+	return out
+}
+
+// serialExportConflict: ข้อความเตือนเมื่อบัญชีกับชีตต่ออายุบอกใบนำออกไม่ตรงกัน
+//
+// เทียบกับใบล่าสุด "ของสายเดียวกัน" ไม่ใช่ใบล่าสุดของทั้งใบนำเข้า
+// ของเดิมเทียบข้ามสาย เครื่องที่ข้อมูลถูกต้องทุกอย่างจึงขึ้นเตือนทั้งที่ไม่มีอะไรผิด
+//
+// แยกสามกรณี เพราะคนที่ต้องไปแก้คนละคนและแก้คนละอย่าง:
+//
+//	รอบเก่าของสายเดียวกัน  → บัญชียังไม่ได้อัปหลังต่ออายุ (งานประจำ)
+//	ใบของสายประเทศอื่น     → เครื่องถูกบันทึกผิดสาย หรือกรอกเลขผิด (ต้องสอบ)
+//	ไม่มีในชีตเลย          → เลขนี้ไม่อยู่ในทะเบียนต่ออายุ (ไฟล์ขาด)
+func serialExportConflict(item *models.LicenseItem, allRows, branchRows []models.LicenseRenewal, last *models.LicenseRenewal) string {
+	account := strings.TrimSpace(item.ExportLicenseNo)
+	if account == "" || strings.TrimSpace(last.ExportLicenseNo) == "" ||
+		SameCode(account, last.ExportLicenseNo) {
+		return ""
+	}
+	head := "บัญชีแสดงหมายเลขเครื่องระบุใบนำออก " + account
+
+	for _, r := range branchRows {
+		if SameCode(r.ExportLicenseNo, account) {
+			return head + " ซึ่งเป็นรอบเก่าของสายเดียวกัน แต่ชีตต่ออายุระบุใบล่าสุดเป็น " +
+				last.ExportLicenseNo
+		}
+	}
+
+	for _, b := range ledgerBranchList(allRows) {
+		if len(b.Countries) == 0 {
+			continue
+		}
+		for _, i := range b.Index {
+			if !SameCode(allRows[i].ExportLicenseNo, account) {
+				continue
+			}
+			msg := head + " ซึ่งเป็นใบของสาย " + strings.Join(b.Countries, ", ")
+			if c := strings.TrimSpace(item.ExportCountry); c != "" {
+				msg += " แต่เครื่องนี้ปลายทาง " + c
+			}
+			return msg + " · ใบล่าสุดของสายที่ตรงกับเครื่องนี้คือ " + last.ExportLicenseNo
+		}
+	}
+
+	return head + " แต่ไม่พบเลขนี้ในชีตต่ออายุ ใบล่าสุดของสายนี้คือ " + last.ExportLicenseNo
+}
+
 // buildSerialTrace: ประกอบผลการสืบของเครื่องหนึ่งเครื่องจากแถวในทะเบียน
 //
 // แยกออกมาจาก handler เพราะมีผู้เรียกสองทาง — endpoint เดิม และตัวค้นหารวม
@@ -101,6 +248,7 @@ func latestRenewalOf(rows []models.LicenseRenewal) *models.LicenseRenewal {
 func buildSerialTrace(item *models.LicenseItem) SerialTrace {
 	out := SerialTrace{
 		SerialNo:        item.MachineNo,
+		ProductionNo:    item.ProductionNo,
 		PartNo:          item.PartNo,
 		ImportLicenseNo: item.LicenseNo,
 		ImportIssueDate: item.IssueDate,
@@ -109,11 +257,44 @@ func buildSerialTrace(item *models.LicenseItem) SerialTrace {
 		Status:          SerialStatusPending,
 	}
 
-	var renewals []models.LicenseRenewal
-	config.DB.Where("import_license_no = ?", item.LicenseNo).Find(&renewals)
+	// ---------------------------------------------------------------------
+	// กล่องนี้ถูกจ่ายให้เครื่องคันไหน และเครื่องคันนั้นแผนล่าสุดไปประเทศอะไร
+	//
+	// ต้องรู้ก่อนเลือกสายประเทศของใบนำออก ไม่งั้นเครื่องที่ถูก spec change
+	// จะได้เลขใบของสายเดิมมาแสดงคู่กับชื่อประเทศใหม่ ซึ่งเล่าคนละเรื่องกัน
+	//
+	// อ่านบันทึกการจ่ายของ WH ตรงนี้เลย (ของเดิมอ่านทีหลัง) เพราะแผนเป็นของเครื่อง
+	// ไม่ใช่ของกล่อง จึงต้องมีเลขเครื่องก่อนถึงจะหาแผนได้
+	// ---------------------------------------------------------------------
+	var issue models.PartCheck
+	issued := config.DB.Where("sn = ? AND part_type = ?", item.MachineNo, ComponentITC).
+		Order("checked_datetime desc").First(&issue).Error == nil
+
+	// ประเทศที่ใช้ตัดสินใจจริง: แผนล่าสุดชนะทะเบียนใบนำเข้า เพราะทะเบียนไม่ขยับตาม
+	// การเปลี่ยนแผน ส่วนแผนถูกอัปทับทุกรอบที่มีการแก้
+	country := item.ExportCountry
+	if issued {
+		if planCountry := serialPlanCountry(issue.MachineNo); planCountry != "" {
+			out.PlanCountry = planCountry
+			if c := strings.TrimSpace(item.ExportCountry); c != "" && !sameCountryName(planCountry, c) {
+				out.CountryChanged = specChangeLabel(c, planCountry)
+			}
+			country = planCountry
+		}
+	}
+
+	renewals := findRenewalsByImport(item.LicenseNo)
 	if len(renewals) > 0 {
-		out.RenewalCount = len(renewals) - 1
-		if last := latestRenewalOf(renewals); last != nil {
+		// เลือกสายประเทศก่อน แล้วค่อยหาใบล่าสุด "ภายในสายนั้น"
+		// ระบบไม่เช็คว่าบัญชีกับชีตต่ออายุตรงกันไหมแล้ว ใช้ใบล่าสุดของสายนั้นเลย
+		//
+		// ใช้ประเทศตามแผนล่าสุด ไม่ใช่ประเทศในทะเบียน เครื่องที่ถูก spec change
+		// จึงไปจับสายของประเทศใหม่ เลขใบนำออกกับวันหมดอายุที่ตอบจะเป็นของสายนั้นจริง
+		branchRows, branchName, _ := serialBranchRows(renewals, country, item.ExportLicenseNo)
+		out.BranchCountry = branchName
+
+		out.RenewalCount = len(branchRows) - 1
+		if last := latestRenewalOf(branchRows); last != nil {
 			out.ExportLicenseNo = last.ExportLicenseNo
 			out.ExportIssueDate = last.IssueDate
 			out.ExportExpireAt = last.ExpireDate
@@ -122,11 +303,6 @@ func buildSerialTrace(item *models.LicenseItem) SerialTrace {
 					Sub(time.Now().Truncate(24*time.Hour)).Hours() / 24)
 				out.DaysLeft = &d
 			}
-			if item.ExportLicenseNo != "" && last.ExportLicenseNo != "" &&
-				!SameCode(item.ExportLicenseNo, last.ExportLicenseNo) {
-				out.Conflict = "บัญชีแสดงหมายเลขเครื่องระบุใบนำออก " + item.ExportLicenseNo +
-					" แต่ชีตต่ออายุระบุใบล่าสุดเป็น " + last.ExportLicenseNo
-			}
 		}
 	}
 	if out.ExportLicenseNo == "" {
@@ -134,9 +310,7 @@ func buildSerialTrace(item *models.LicenseItem) SerialTrace {
 		out.ExportIssueDate = item.ExportIssueDate
 	}
 
-	var issue models.PartCheck
-	if err := config.DB.Where("sn = ? AND part_type = ?", item.MachineNo, ComponentITC).
-		Order("checked_datetime desc").First(&issue).Error; err == nil {
+	if issued {
 		t := issue.CheckedDatetime
 		out.IssuedAt = &t
 		out.IssuedTo = issue.MachineNo
@@ -277,7 +451,11 @@ func GetSerialStatusSummary(c *gin.Context) {
 
 // LicenseSerial = หนึ่งเครื่องในรายชื่อ
 type LicenseSerial struct {
-	SerialNo  string     `json:"serialNo"`
+	SerialNo string `json:"serialNo"`
+
+	// ProductionNo = หมายเลขการผลิต คู่กับ S/N มาจากบัญชีแสดงหมายเลขเครื่อง
+	ProductionNo string `json:"productionNo,omitempty"`
+
 	PartNo    string     `json:"partNo"`
 	Country   string     `json:"country"`
 	Issued    bool       `json:"issued"`
@@ -297,14 +475,12 @@ func GetLicenseSerials(c *gin.Context) {
 	importNo := licenseNo
 	if licenseType == models.LicenseTypeExport {
 		// ใบนำออก → ย้อนหาใบนำเข้าที่มันสังกัดจากชีตต่ออายุ
-		var r models.LicenseRenewal
-		if err := config.DB.Where("export_license_no = ?", licenseNo).First(&r).Error; err == nil {
+		if r, ok := findRenewalByExport(licenseNo); ok {
 			importNo = r.ImportLicenseNo
 		}
 	}
 
-	var items []models.LicenseItem
-	config.DB.Where("license_no = ?", importNo).Order("machine_no asc").Find(&items)
+	items := findLicenseItems(importNo, "machine_no asc")
 
 	// เครื่องไหนถูกจ่ายไปแล้วบ้าง — อ่านทีเดียว ไม่ยิงรายเครื่อง
 	issuedAt := map[string]models.PartCheck{}
@@ -325,9 +501,10 @@ func GetLicenseSerials(c *gin.Context) {
 	issued := 0
 	for _, it := range items {
 		row := LicenseSerial{
-			SerialNo: it.MachineNo,
-			PartNo:   it.PartNo,
-			Country:  it.ExportCountry,
+			SerialNo:     it.MachineNo,
+			ProductionNo: it.ProductionNo,
+			PartNo:       it.PartNo,
+			Country:      it.ExportCountry,
 		}
 		if ck, ok := issuedAt[NormalizeCodeValue(it.MachineNo)]; ok {
 			t := ck.CheckedDatetime
@@ -374,6 +551,13 @@ type LicenseTrace struct {
 	// ทุกเครื่องใต้ใบเดียวกันใช้เลขชุดเดียวกัน จึงหยิบแถวแรกที่มีค่ามาใช้ได้
 	InvoiceNo     string `json:"invoiceNo,omitempty"`
 	DeclarationNo string `json:"declarationNo,omitempty"`
+
+	// ImportIssueDate / ImportExpireAt = วันที่ออกใบและวันหมดอายุของ "ใบนำเข้า"
+	//
+	// อยู่ในทะเบียนเครื่อง ไม่ได้อยู่ในชีตต่ออายุ (ชีตนั้นเก็บวันของใบนำออก)
+	// ทุกเครื่องใต้ใบเดียวกันใช้วันชุดเดียวกัน จึงหยิบแถวแรกที่กรอกไว้มาใช้ได้
+	ImportIssueDate *time.Time `json:"importIssueDate,omitempty"`
+	ImportExpireAt  *time.Time `json:"importExpireAt,omitempty"`
 
 	// QueryKind = "import" หรือ "export" — บอกว่าเลขที่พิมพ์ค้นหาตรงกับเลขใบนำเข้า
 	// หรือไปเจอในฐานะเลขใบนำออกแล้วย้อนหาใบนำเข้าที่สังกัด
@@ -430,20 +614,21 @@ func traceLicense(licenseNo string) *LicenseTrace {
 		return nil
 	}
 
-	var rows []models.LicenseRenewal
-	config.DB.Where("import_license_no = ?", licenseNo).Find(&rows)
+	rows := findRenewalsByImport(licenseNo)
 	importNo := licenseNo
 	queryKind := "import"
+	typedExport := ""
 
 	if len(rows) == 0 {
 		// ลองในฐานะเลขใบนำออก แล้วย้อนไปหาใบนำเข้าที่สังกัด
-		var one models.LicenseRenewal
-		if err := config.DB.Where("export_license_no = ?", licenseNo).First(&one).Error; err != nil {
+		one, ok := findRenewalByExport(licenseNo)
+		if !ok {
 			return nil
 		}
 		importNo = one.ImportLicenseNo
 		queryKind = "export"
-		config.DB.Where("import_license_no = ?", importNo).Find(&rows)
+		typedExport = licenseNo
+		rows = findRenewalsByImport(importNo)
 	}
 	if len(rows) == 0 {
 		return nil
@@ -520,12 +705,76 @@ func traceLicense(licenseNo string) *LicenseTrace {
 		out.ExportIssueDate = out.Branches[0].IssueDate
 	}
 
-	// จำนวนเครื่องจริงจากทะเบียน — เทียบกับเลขที่คนกรอก
-	var items []models.LicenseItem
-	config.DB.Where("license_no = ?", importNo).Find(&items)
-	out.Machines = len(items)
+	// พิมพ์เลขใบนำออกมาค้น ต้องตอบด้วยสายของเลขนั้น ไม่ใช่สายที่หมดอายุก่อน
+	//
+	// ใบนำเข้าใบเดียวแตกได้หลายประเทศ ถ้าตอบสายที่หมดก่อนเสมอ
+	// คนพิมพ์เลขของมาเลเซียลงไปจะได้วันหมดอายุของอินโดนีเซียกลับไป
+	// เลขที่คืนยังเป็น "ใบล่าสุดของสายนั้น" เหมือนเดิม แม้เขาจะพิมพ์รอบเก่ามา
+	// สายที่ถูกถามถึง — ว่างไว้เมื่อถามด้วยเลขใบนำเข้า (ตอบรวมทุกสาย)
+	var asked *LicenseTraceBranch
+	if typedExport != "" {
+		for i, key := range branchOrder {
+			hit := false
+			for _, r := range byBranch[key] {
+				if SameCode(r.ExportLicenseNo, typedExport) {
+					hit = true
+					break
+				}
+			}
+			if !hit {
+				continue
+			}
+			b := out.Branches[i]
+			asked = &b
+			out.ExportLicenseNo = b.ExportLicenseNo
+			out.ExportIssueDate = b.IssueDate
+			out.ExportExpireAt = b.ExpireAt
+			out.DaysLeft = b.DaysLeft
+			if b.Country != "" {
+				out.Country = b.Country
+			}
 
-	// หยิบเลขอินวอยซ์กับเลขใบขนจากแถวแรกที่กรอกไว้
+			// ยอดต้องเป็นของสายนี้ ไม่ใช่ผลรวมทุกสาย
+			//
+			// ใบนำเข้าใบเดียวแบ่งออกได้หลายประเทศ เช่น 4 เครื่อง = อินโดฯ 2 + มาเลย์ 2
+			// ถ้าตอบ 4 ทั้งที่ถามถึงใบของอินโดฯ คนจะอ่านว่าใบนั้นส่งออกได้ 4 เครื่อง
+			// แล้วไปจ่ายของเกินสิทธิ์ของใบนั้นสองเครื่อง
+			//
+			// วันที่กับประเทศข้างบนแคบลงตามสายอยู่แล้ว เหลือยอดที่ยังรวมทุกสาย
+			// ตัวเลขในการ์ดเดียวกันจึงพูดคนละเรื่อง: ประเทศอินโดฯ แต่จำนวน 4
+			out.Stock = b.Stock
+			out.Remain = b.Remain
+			out.HasRemain = b.HasRemain
+			break
+		}
+	}
+
+	// จำนวนเครื่องจริงจากทะเบียน — เทียบกับเลขที่คนกรอก
+	items := findLicenseItems(importNo, "")
+
+	// ถามถึงใบนำออกใบไหน ก็นับเฉพาะเครื่องที่ออกไปกับใบนั้น
+	// ส่วนเลขอินวอยซ์ เลขใบขน และวันของใบนำเข้ายังใช้ชุดเต็ม
+	// เพราะสามอย่างนั้นเป็นของใบนำเข้าทั้งใบ ไม่ได้แยกตามประเทศปลายทาง
+	counted := items
+	if asked != nil {
+		counted = licenseItemsOfBranch(items, asked.ExportLicenseNo, asked.Country)
+	}
+	out.Machines = len(counted)
+
+	// สายนี้มียอดในชีตต่ออายุอยู่แล้ว → ใช้ยอดนั้น ไม่ใช่จำนวนแถวที่นับได้
+	//
+	// ยอดในชีตคือจำนวนที่คนกรอกไว้ตอนออกใบนำออกใบนั้น เป็นสิทธิ์ของใบนั้นตรง ๆ
+	// ส่วนบัญชีเครื่องเก็บเลขใบนำออกได้ใบเดียวต่อเครื่อง ล็อตที่กรอกรอบเดียว
+	// แล้วไปแตกสองประเทศทีหลัง เครื่องทุกตัวจึงค้างเลขใบแรกไว้หมด
+	// นับรายเครื่องตรง ๆ จะได้ยอดของทั้งล็อต (4) ไม่ใช่ของใบที่ถาม (2)
+	//
+	// ใช้ยอดเดียวกับที่การ์ดรายสายโชว์อยู่ ตัวเลขสองที่ในหน้าเดียวจึงตรงกัน
+	// ไม่มีชีตกรอกไว้ (ช่องจำนวนว่าง) ค่อยถอยไปนับรายเครื่องตามที่แยกได้
+	if asked != nil && asked.Stock > 0 {
+		out.Machines = asked.Stock
+	}
+
+	// หยิบเลขอินวอยซ์ เลขใบขน และวันของใบนำเข้า จากแถวแรกที่กรอกไว้
 	// ข้ามแถวที่เว้นว่าง เพราะบางไฟล์กรอกเฉพาะแถวแรกของล็อต
 	for i := range items {
 		if out.InvoiceNo == "" {
@@ -534,13 +783,20 @@ func traceLicense(licenseNo string) *LicenseTrace {
 		if out.DeclarationNo == "" {
 			out.DeclarationNo = strings.TrimSpace(items[i].DeclarationNo)
 		}
-		if out.InvoiceNo != "" && out.DeclarationNo != "" {
+		if out.ImportIssueDate == nil {
+			out.ImportIssueDate = items[i].IssueDate
+		}
+		if out.ImportExpireAt == nil {
+			out.ImportExpireAt = items[i].ExpireDate
+		}
+		if out.InvoiceNo != "" && out.DeclarationNo != "" &&
+			out.ImportIssueDate != nil && out.ImportExpireAt != nil {
 			break
 		}
 	}
-	if len(items) > 0 {
-		sns := make([]string, 0, len(items))
-		for _, it := range items {
+	if len(counted) > 0 {
+		sns := make([]string, 0, len(counted))
+		for _, it := range counted {
 			sns = append(sns, it.MachineNo)
 		}
 		var checks []models.PartCheck
@@ -551,13 +807,48 @@ func traceLicense(licenseNo string) *LicenseTrace {
 		}
 		out.Issued = len(seen)
 		out.Pending = out.Machines - out.Issued
+
+		// กันค่าติดลบ — จ่ายไปมากกว่ายอดที่สายนี้ถือไว้ได้ ถ้าชีตกับทะเบียนไม่ตรงกัน
+		// ขึ้น "คงเหลือ -1 เครื่อง" อ่านไม่รู้เรื่อง สู้ขึ้น 0 แล้วให้ไปดูยอดจริงดีกว่า
+		if out.Pending < 0 {
+			out.Pending = 0
+		}
 	}
 
-	if out.HasRemain && out.Machines > 0 && out.Remain != out.Pending {
-		out.Mismatch = "ผู้ใช้กรอกคงเหลือ " + strconv.Itoa(out.Remain) +
-			" เครื่อง แต่ในระบบยังไม่ได้จ่าย " + strconv.Itoa(out.Pending) + " เครื่อง"
-	}
 	return out
+}
+
+// licenseItemsOfBranch: เอาเฉพาะเครื่องที่ออกไปกับใบนำออกใบนั้น
+//
+// ไฟล์บัญชีเก็บเลขใบนำออกกับประเทศไว้ในแถวของเครื่องแต่ละตัวอยู่แล้ว
+// จึงแยกได้ว่าเครื่องตัวไหนอยู่สายไหน โดยไม่ต้องเดาจากลำดับแถว
+//
+// เทียบเลขใบนำออกก่อน เพราะเจาะจงที่สุด ไม่เจอค่อยถอยไปเทียบประเทศ
+// (บัญชีเก่าบางไฟล์กรอกแต่ประเทศ ยังไม่ได้เติมเลขใบนำออกลงรายเครื่อง)
+//
+// แยกไม่ออกทั้งสองทาง = คืนทั้งหมดเหมือนเดิม ดีกว่าตอบ 0 เครื่อง
+// ซึ่งอ่านเหมือนใบนี้ไม่มีของ ทั้งที่แค่ระบบแยกสายไม่ได้
+func licenseItemsOfBranch(items []models.LicenseItem, exportNo, country string) []models.LicenseItem {
+	byExport := make([]models.LicenseItem, 0, len(items))
+	byCountry := make([]models.LicenseItem, 0, len(items))
+	want := ledgerCountryKey(country)
+
+	for i := range items {
+		if exportNo != "" && SameCode(items[i].ExportLicenseNo, exportNo) {
+			byExport = append(byExport, items[i])
+		}
+		if want != "" && ledgerCountryKey(items[i].ExportCountry) == want {
+			byCountry = append(byCountry, items[i])
+		}
+	}
+
+	if len(byExport) > 0 {
+		return byExport
+	}
+	if len(byCountry) > 0 {
+		return byCountry
+	}
+	return items
 }
 
 // LookupTrace: GET /license-overview/lookup?q=...
@@ -578,6 +869,20 @@ func LookupTrace(c *gin.Context) {
 
 	if lt := traceLicense(q); lt != nil {
 		c.JSON(200, gin.H{"kind": "license", "license": lt})
+		return
+	}
+
+	// ลองในฐานะ "หมายเลขการผลิต" (IMEI)
+	//
+	// เลขนี้อยู่บนตัวเครื่องและอยู่ในบัญชีคู่กับ S/N อยู่แล้ว คนหน้างานที่ถือเครื่อง
+	// อยู่ในมืออ่านเลขนี้ได้ทันที แต่ S/N อยู่บนกล่อง IT ซึ่งประกอบเข้าไปแล้ว
+	// ไม่ให้ค้นด้วยเลขนี้ เท่ากับต้องไปเปิดบัญชีหา S/N ก่อนทุกครั้ง
+	if item := licenseItemByProduction(q); item != nil {
+		c.JSON(200, gin.H{
+			"kind":          "serial",
+			"trace":         buildSerialTrace(item),
+			"viaProduction": strings.TrimSpace(q),
+		})
 		return
 	}
 

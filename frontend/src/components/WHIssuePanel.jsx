@@ -50,6 +50,36 @@ function serialToken(v) {
   const t = scanTokens(v);
   return t[1] || t[0] || '';
 }
+
+// pairFromOneScan: ยิงครั้งเดียวได้ทั้ง P/N และ S/N หรือเปล่า
+//
+// บาร์โค้ดบนกล่อง IT Controller เก็บสองค่าไว้ด้วยกัน คั่นด้วยช่องว่าง
+//
+//   YN15438467 878290000702
+//   └ P/N ───┘ └ S/N ─────┘
+//
+// เดิมหน้างานต้องยิงซ้ำสองรอบ รอบแรกระบบเอาวรรคแรก รอบสองเอาวรรคสอง
+// (ร่องรอยคือ validate "ค่า S/N ซ้ำกับ P/N" ที่ช่อง S/N) ทั้งที่ยิงรอบเดียว
+// ก็ได้ค่าครบแล้ว ตรงนี้จึงรับทั้งคู่ตั้งแต่รอบแรก แล้วข้ามไปหน้ายืนยันเลย
+//
+// คืน null เมื่อยังไม่แน่ใจ แล้วให้ไหลไปถาม S/N ตามทางเดิม:
+//
+//   1 วรรค        บาร์โค้ดแยกกัน ซึ่งยังใช้กันอยู่ ต้องถามต่อเหมือนเดิม
+//   3 วรรคขึ้นไป  รูปแบบที่ยังไม่รู้จัก เดาว่าวรรคไหนเป็นอะไรไม่ได้ อย่าเดา
+//   สองวรรคเท่ากัน พิมพ์ค่าเดิมซ้ำ ไม่ใช่ P/N คู่ S/N จริง
+//
+// แบบแยกกันจึงเดินทางเดิมได้โดยไม่ต้องแยกโค้ด — ยิง P/N แล้วกดต่อไป ได้ 1 วรรค
+// ระบบเปิดหน้าถาม S/N ให้เอง และถ้าเครื่องสแกนไม่ได้ตั้ง Enter ต่อท้าย
+// แล้วยิงสองค่าลงช่องเดียวกันรวด ๆ ก็ได้ 2 วรรค เข้าทางเดียวกับบาร์โค้ดรวม
+function pairFromOneScan(raw) {
+  const t = scanTokens(raw);
+  if (t.length !== 2) return null;
+  if (t[0] === t[1]) return null;
+  return {
+    partNo: t[0],
+    serialNo: t[1]
+  };
+}
 // ดึงคู่ค่าที่ชนกันออกจากผลตรวจ มาแสดงเป็นป้ายใต้ข้อความหลัก
 //
 // backend ส่ง wrong มาเป็นรายการช่องที่ผิด แต่ละช่องมี field / scanned / expected
@@ -242,11 +272,13 @@ export default function WHIssuePanel() {
     let okMsg = '';
     try {
       const mcHint = `<div class="scan-popup-hint">MC#: <b>${escapeHtml(machine.machineNo)}</b></div>`;
-      const partNo = firstToken(await scanStep({
-        title: 'สแกน Part#',
+      // เก็บค่าดิบไว้ ไม่ตัดเหลือวรรคแรกทันที เพราะวรรคสองอาจเป็น S/N ที่ต้องใช้ต่อ
+      const firstScan = await scanStep({
+        title: 'สแกน (P/N & S/N)',
         html: mcHint,
         confirmText: 'ต่อไป'
-      }));
+      });
+      const partNo = firstToken(firstScan);
       if (!partNo) return;
 
       let item = planItemOf(machine, partNo);
@@ -268,9 +300,15 @@ export default function WHIssuePanel() {
         }
       }
       if (!item) {
-        // ข้อความเดียวกับกรณีอื่นที่สแกนไม่ผ่าน ให้หน้างานเห็นแบบเดียวกันหมด
-        // ไม่ต้องบอกว่า P/N ไหนหรือให้ไปตรวจอะไร
-        await scanErrorAlert('ข้อมูลไม่ถูกต้อง');
+        // ข้อความหลักเหมือนกรณีอื่นที่สแกนไม่ผ่าน ให้หน้างานเห็นแบบเดียวกันหมด
+        //
+        // เพิ่มบรรทัดบอกสถานะเฉพาะตอนที่เครื่องนี้ไม่เหลือรายการให้จ่ายแล้ว
+        // ซึ่งเป็นสาเหตุที่หาของไม่เจอโดยที่กล่องในมือไม่ได้ผิดอะไรเลย
+        // ถ้าไม่บอก คนจะไปหยิบกล่องใหม่มายิงซ้ำแล้วไม่ผ่านอยู่อย่างนั้น
+        const left = (machine.items || []).filter(it => it.status !== 'NO_PLAN' && !it.issued);
+        await scanErrorAlert('ข้อมูลไม่ถูกต้อง', {
+          note: left.length === 0 ? `เครื่อง ${machine.machineNo} จ่ายไปแล้ว` : ''
+        });
         return;
       }
       // CW / CV / SM / MP / Pump HYD — master_data มีแต่ Part# จึงเก็บ S/N ว่างไว้
@@ -284,7 +322,13 @@ export default function WHIssuePanel() {
       //
       // whNeedsSerial บอกว่า "ของชิ้นนี้ต้องสแกน S/N" ตามชนิดของ ไม่ขึ้นกับว่า
       // แผนกำหนดค่าไว้หรือไม่ ซึ่งตรงกับสิ่งที่ backend ตรวจจริง
-      if (item?.whNeedsSerial || item?.expectedSerialNo) {
+      const needsSerial = !!(item?.whNeedsSerial || item?.expectedSerialNo);
+
+      // ยิงรอบเดียวได้ครบแล้ว ไม่ต้องเปิดป๊อปอัปถาม S/N ซ้ำ
+      const paired = needsSerial ? pairFromOneScan(firstScan) : null;
+      if (paired) serialNo = paired.serialNo;
+
+      if (needsSerial && !serialNo) {
         serialNo = serialToken(await scanStep({
           title: `${item.label} — สแกน S/N`,
           html: `${mcHint}<div class="scan-popup-hint">P/N: <b>${escapeHtml(partNo)}</b></div>`,

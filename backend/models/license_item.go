@@ -76,6 +76,13 @@ type LicenseItem struct {
 	FileName   string `gorm:"size:255"`
 	UploadDate time.Time
 
+	// UpdatedAt = แตะแถวนี้ครั้งล่าสุดเมื่อไหร่ (GORM ใส่ให้เองทุกครั้งที่สร้างหรือแก้)
+	//
+	// ใช้เรียงให้ใบที่เพิ่งบันทึกหรือเพิ่งแก้ขึ้นหน้าแรกของหน้า LOG
+	// UploadDate บอกแค่ตอนที่อัปไฟล์เข้ามา แก้ทีหลังแล้วไม่ขยับ จึงใช้แทนกันไม่ได้
+	// แถวเก่าที่มีอยู่ก่อนเพิ่มคอลัมน์นี้จะว่าง ตอนเรียงจึงถอยไปใช้ UploadDate แทน
+	UpdatedAt time.Time `gorm:"column:updated_at;index"`
+
 	// SortOrder = ลำดับการแสดงผล ตามลำดับแถวในไฟล์ Excel ล่าสุดที่อัปโหลด
 	SortOrder int64 `gorm:"column:sort_order;index;default:0"`
 

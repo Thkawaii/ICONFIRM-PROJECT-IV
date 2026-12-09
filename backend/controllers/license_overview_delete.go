@@ -214,6 +214,8 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 	var (
 		itemIDs []uint
 		skipped = make([]gin.H, 0)
+		// เลขใบนำออกของแถวเครื่องแต่ละแถว (ใช้เฉพาะตอนลบฝั่งใบนำเข้า)
+		itemExportNo = map[uint]string{}
 	)
 
 	// --- 1. รายการเครื่องในไฟล์ License ---
@@ -237,6 +239,8 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 				continue
 			}
 			itemIDs = append(itemIDs, rows[i].ID)
+			// เครื่องตัวนี้ผูกกับใบนำออกใบไหนอยู่ — ใช้ตัดสินว่าลบแถวได้ไหม
+			itemExportNo[rows[i].ID] = rows[i].ExportLicenseNo
 		}
 	case models.LicenseTypeExport:
 		var rows []models.LicenseItem
@@ -251,12 +255,17 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 		}
 	}
 
-	var deletedItems int64
+	var (
+		deletedItems int64
+		clearedItems int64
+	)
 	if len(itemIDs) > 0 {
 		var err error
 		switch licenseType {
 		case models.LicenseTypeImport:
-			deletedItems, err = deleteByIDs(&models.LicenseItem{}, itemIDs)
+			// เครื่องที่ยังผูกกับใบนำออกอยู่ ห้ามลบทั้งแถว ไม่งั้นรายการเครื่อง
+			// ของใบนำออกหายตามไปด้วย ล้างเฉพาะคอลัมน์ฝั่งนำเข้าแทน
+			clearedItems, deletedItems, err = deleteImportLicenseItems(itemIDs, itemExportNo)
 		case models.LicenseTypeExport:
 			// ล้างเฉพาะคอลัมน์ฝั่งนำออก เครื่องยังเป็นของใบนำเข้าอยู่
 			res := config.DB.Model(&models.LicenseItem{}).
@@ -305,33 +314,49 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 			ledgerIDs = append(ledgerIDs, ledger[i].ID)
 		}
 	}
-	var deletedLedger int64
+	var (
+		deletedLedger int64
+		keptImports   []string
+		keptExports   []string
+	)
 	if len(ledgerIDs) > 0 {
-		n, err := deleteByIDs(&models.LicenseRenewal{}, ledgerIDs)
-		if err != nil {
-			c.JSON(500, gin.H{"message": "ลบทะเบียนใบอนุญาตไม่สำเร็จ: " + err.Error()})
-			return
+		if licenseType == models.LicenseTypeExport {
+			// ลบใบนำออก = ห้ามพาใบนำเข้าหายไปด้วย แถวทะเบียนถือข้อมูลสองฝั่งอยู่ด้วยกัน
+			// แถวที่เป็นร่องรอยสุดท้ายของใบนำเข้าจะถูกเก็บไว้ แล้วล้างเฉพาะฝั่งนำออก
+			// แนวเดียวกับ clearExportColumns ของทะเบียนเครื่องข้างบน
+			n, kept, err := deleteExportLedgerRowsDB(ledgerIDs)
+			if err != nil {
+				c.JSON(500, gin.H{"message": "ลบทะเบียนใบอนุญาตไม่สำเร็จ: " + err.Error()})
+				return
+			}
+			deletedLedger, keptImports = n, kept
+		} else {
+			// ลบใบนำเข้า = ห้ามพาใบนำออกหายไปด้วย แถวที่ยังมีเลขใบนำออกจะถูกเก็บไว้
+			// แล้วล้างเฉพาะฝั่งนำเข้า ยอด STOCK / คงเหลือ และประวัติการตัดสต็อกจึงอยู่ครบ
+			n, kept, err := deleteImportLedgerRowsDB(ledgerIDs)
+			if err != nil {
+				c.JSON(500, gin.H{"message": "ลบทะเบียนใบอนุญาตไม่สำเร็จ: " + err.Error()})
+				return
+			}
+			deletedLedger, keptExports = n, kept
 		}
-		deletedLedger = n
 	}
 
-	total := deletedItems + deletedHistory + deletedLedger
-	if total == 0 && len(skipped) == 0 {
+	total := deletedItems + clearedItems + deletedHistory + deletedLedger
+	if total == 0 && len(skipped) == 0 && len(keptImports) == 0 && len(keptExports) == 0 {
 		c.JSON(404, gin.H{"message": "ไม่พบข้อมูลของใบอนุญาตนี้"})
 		return
 	}
 
 	// เคลียร์ของที่ค้างอยู่หลังลบ เพื่อให้หน้าอื่นเห็นข้อมูลตรงกันทันที
-	switch licenseType {
-	case models.LicenseTypeImport:
-		if deletedItems > 0 {
-			InvalidateMachineIndex()
-		}
+	//
+	// นับแถวที่ถูกล้างคอลัมน์ด้วย ไม่ใช่เฉพาะแถวที่ถูกลบ เพราะแถวที่เก็บไว้
+	// ก็เปลี่ยนค่าไปแล้วเหมือนกัน ดัชนีเครื่องที่ค้างอยู่จะตอบด้วยค่าเก่า
+	if deletedItems > 0 || clearedItems > 0 {
+		InvalidateMachineIndex()
+	}
+	if licenseType == models.LicenseTypeImport {
 		ResetIdentityIfEmpty(config.DB, &models.LicenseItem{})
-	case models.LicenseTypeExport:
-		if deletedItems > 0 {
-			InvalidateMachineIndex()
-		}
 	}
 
 	userID, userName := lookupUserName(c)
@@ -341,9 +366,19 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 	}
 	CreateAuditLog(source, 0, "delete_license",
 		strings.ToUpper(licenseNo)+": รายการ "+strconv.FormatInt(deletedItems, 10)+
+			" · เก็บไว้ "+strconv.FormatInt(clearedItems, 10)+
 			" · ประวัติต่ออายุ "+strconv.FormatInt(deletedHistory, 10)+
 			" · ทะเบียน "+strconv.FormatInt(deletedLedger, 10),
 		userID, userName)
+
+	msg := "ลบใบอนุญาต " + strings.ToUpper(licenseNo) + " แล้ว (" +
+		strconv.FormatInt(total, 10) + " รายการ)"
+	if len(keptImports) > 0 {
+		msg += " · เก็บใบอนุญาตนำเข้า " + strings.Join(keptImports, ", ") + " ไว้"
+	}
+	if len(keptExports) > 0 {
+		msg += " · เก็บใบอนุญาตนำออก " + strings.Join(keptExports, ", ") + " ไว้"
+	}
 
 	c.JSON(200, gin.H{
 		"licenseType":    licenseType,
@@ -352,9 +387,11 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 		"deletedItems":   deletedItems,
 		"deletedHistory": deletedHistory,
 		"deletedLedger":  deletedLedger,
+		"keptImportNos":  keptImports,
+		"keptExportNos":  keptExports,
+		"clearedItems":   clearedItems,
 		"skipped":        skipped,
-		"message": "ลบใบอนุญาต " + strings.ToUpper(licenseNo) + " แล้ว (" +
-			strconv.FormatInt(total, 10) + " รายการ)",
+		"message":        msg,
 	})
 }
 
@@ -362,10 +399,21 @@ func DeleteLicenseOverviewEntry(c *gin.Context) {
 //
 // ใช้แทนการลบแถว เพราะเครื่องแถวเดียวกันยังเป็นของใบอนุญาตนำเข้าอยู่
 // ถ้าลบทั้งแถว ใบนำเข้าจะหายไปด้วยทั้งที่ผู้ใช้สั่งลบแค่ใบนำออก
+//
+// ล้างแค่สองช่องที่เป็นของใบนำออกจริง ๆ คือเลขใบกับวันที่ออกใบ
+//
+// ไม่ล้าง export_country ("ส่งออกไปประเทศ") แม้ชื่อคอลัมน์จะขึ้นต้นด้วย export
+// เพราะมันคือปลายทางของเครื่องตัวนั้นใต้ใบนำเข้า ไม่ใช่ของใบนำออกที่ถูกลบ
+// ในโครงสร้างตารางเองก็อยู่คนละส่วนกับบล็อกใบนำออก (ดู models/license_item.go)
+// ล้างทิ้งแล้วจะพังสองที่พร้อมกัน:
+//
+//	· สายประเทศของใบนำเข้าหายไปจากกล่อง "ตรวจสอบและใช้งานใบอนุญาตนำออก"
+//	  ใบนำเข้าขึ้นเป็น "ไม่ระบุประเทศ" แล้วเลือกประเทศเดิมเพื่อออกใบใหม่ไม่ได้
+//	· ด่านสแกนของ WH ไม่มีประเทศให้เทียบกับแผน PCP จึงข้ามการตรวจเงียบ ๆ
+//	  (ดู checkCountryAgainstLicense) กล่องผิดประเทศจะหลุดออกจากคลังได้
 func clearExportColumns() map[string]interface{} {
 	return map[string]interface{}{
 		"export_license_no": "",
 		"export_issue_date": nil,
-		"export_country":    "",
 	}
 }

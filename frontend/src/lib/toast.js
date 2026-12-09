@@ -23,6 +23,14 @@ export function toastError(title) {
     title
   });
 }
+// ---------------------------------------------------------------------------
+// ลำดับปุ่มในกล่องยืนยัน: ตกลง (ซ้าย) · ยกเลิก (ขวา)
+//
+// sweetalert2 วางปุ่มยืนยันไว้ก่อนปุ่มยกเลิกเป็นค่าเริ่มต้นอยู่แล้ว (reverseButtons: false)
+// แต่เขียนไว้ตรง ๆ ทุกกล่อง เพราะเป็นค่าที่ขึ้นกับ default ของไลบรารี —
+// อัปเวอร์ชันแล้ว default เปลี่ยน ปุ่มทั้งระบบจะสลับที่เองโดยไม่มีใครรู้
+// ---------------------------------------------------------------------------
+
 export async function confirmDelete({
   title = 'ยืนยันการลบ',
   text,
@@ -34,6 +42,7 @@ export async function confirmDelete({
     text,
     showCancelButton: true,
     focusCancel: true,
+    reverseButtons: false,
     confirmButtonText: confirmText,
     cancelButtonText: 'ยกเลิก',
     customClass: {
@@ -53,6 +62,7 @@ export async function confirmComplete({
     title,
     html,
     showCancelButton: true,
+    reverseButtons: false,
     confirmButtonText: confirmText,
     cancelButtonText: 'ยกเลิก',
     customClass: {
@@ -79,6 +89,7 @@ export async function promptRenewDays({
       step: '1'
     },
     showCancelButton: true,
+    reverseButtons: false,
     confirmButtonText: 'ต่ออายุ',
     cancelButtonText: 'ยกเลิก',
     inputValidator: v => {
@@ -106,6 +117,7 @@ export async function promptRenewExport({
              min="1" max="3650" step="1" placeholder="จำนวนวันที่ต่อ เช่น 180" />
     `,
     showCancelButton: true,
+    reverseButtons: false,
     confirmButtonText: 'ต่ออายุ',
     cancelButtonText: 'ยกเลิก',
     preConfirm: () => {

@@ -5,7 +5,7 @@ import PartTag, { partTagLabel } from '../../components/Parttag.jsx';
 import PeriodRangePicker from '../../components/PeriodRangePicker.jsx';
 import { inPeriod, periodRangeLabel, periodFileTag } from '../../lib/dateRange.js';
 import { ArrowDownTrayIcon, CheckCircleIcon, XMarkIcon } from '../../components/icons.jsx';
-import { getQAWHRows, getQAMFGRows } from '../../api/qaConfirmed.js';
+import { getQAWHRows, getQAMFGRows, getQAManufactureSerials } from '../../api/qaConfirmed.js';
 import { getMachinePlans, indexMachinePlans, lookupMachinePlan } from '../../api/machinePlans.js';
 import { API_BASE_URL } from '../../api/client.js';
 import { jsPDF } from 'jspdf';
@@ -49,6 +49,12 @@ const COLUMNS = {
     key: 'serialNo',
     header: 'S/N',
     xlsx: 'text',
+    mono: true
+  }, {
+    key: 'manufactureSerial',
+    header: 'Manufacture Serial',
+    xlsx: 'text',
+    width: 22,
     mono: true
   }, {
     key: 'by',
@@ -104,6 +110,12 @@ const COLUMNS = {
     xlsx: 'text',
     mono: true
   }, {
+    key: 'manufactureSerial',
+    header: 'Manufacture Serial',
+    xlsx: 'text',
+    width: 22,
+    mono: true
+  }, {
     key: 'importLicenseNo',
     header: 'Import#',
     xlsx: 'text',
@@ -136,6 +148,11 @@ const COLUMNS = {
   }]
 };
 const dash = v => v && String(v).trim() !== '' ? v : '—';
+
+// ทำเลขให้เทียบกันได้ ตัดอักขระคั่นออกแล้วทำเป็นตัวพิมพ์ใหญ่
+// ใช้กติกาเดียวกับฝั่ง backend เพราะเลขที่สแกนมากับเลขในไฟล์
+// พิมพ์ขีดหรือเว้นวรรคไม่เหมือนกันเสมอไป
+const codeKey = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const pad2 = n => String(n).padStart(2, '0');
 function registerThaiFont(doc) {
   doc.addFileToVFS('Sarabun-Regular.ttf', SARABUN_REGULAR_BASE64);
@@ -278,6 +295,9 @@ export default function QAMachineList() {
   const [whRaw, setWhRaw] = useState([]);
   const [mfgRaw, setMfgRaw] = useState([]);
   const [planIndex, setPlanIndex] = useState(null);
+
+  // หมายเลขการผลิตของแต่ละหมายเลขเครื่อง มาจากบัญชีที่แนบกับใบอนุญาตนำเข้า
+  const [mfgSerials, setMfgSerials] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [photoView, setPhotoView] = useState(null);
@@ -293,10 +313,11 @@ export default function QAMachineList() {
     setLoading(true);
     setLoadError('');
     try {
-      const [wh, mfg, plans] = await Promise.all([getQAWHRows(), getQAMFGRows(), getMachinePlans().catch(() => null)]);
+      const [wh, mfg, plans, serials] = await Promise.all([getQAWHRows(), getQAMFGRows(), getMachinePlans().catch(() => null), getQAManufactureSerials().catch(() => null)]);
       setWhRaw(Array.isArray(wh) ? wh : []);
       setMfgRaw(Array.isArray(mfg) ? mfg : []);
       setPlanIndex(plans ? indexMachinePlans(plans?.rows || []) : null);
+      setMfgSerials(serials?.byMachineNo || {});
     } catch (err) {
       setLoadError(err.message || 'โหลดข้อมูลไม่สำเร็จ');
     } finally {
@@ -327,9 +348,12 @@ export default function QAMachineList() {
     machineNo: r.MachineNo,
     partNo: r.PN,
     serialNo: r.SN,
+
+    // หมายเลขการผลิตมาจากทะเบียนใบนำเข้า ถ้าทะเบียนไม่มี ค่อยใช้ค่าที่สแกนไว้เอง
+    manufactureSerial: mfgSerials[codeKey(r.SN)] || r.ProductionNo || '',
     by: r.CheckedBy,
     status: 'MATCHED'
-  })), [whRaw]);
+  })), [whRaw, mfgSerials]);
 
   // MFG: เฉพาะที่ประกอบผ่าน (MATCHED)
   const mfgRows = useMemo(() => mfgRaw.filter(r => r.Status === 'MATCHED').map(r => {
@@ -345,14 +369,26 @@ export default function QAMachineList() {
       itDevice: r.ITDevice || asm?.itDevice || specItDevice(r),
       partNo: r.PartNo,
       serialNo: r.SerialNo,
+      manufactureSerial: mfgSerials[codeKey(r.SerialNo)] || r.WHProductionNo || '',
       country: r.Country || asm?.country || '',
       importLicenseNo: r.ImportLicenseNo || '',
+
+      // Export# = ใบนำออก "รอบล่าสุดที่ต่ออายุ" ของกล่อง IT ตัวนั้น
+      //
+      // ของเดิมเป็นเลขที่บัญชีแสดงหมายเลขเครื่องกรอกไว้ตอนยื่นเอกสารนำเข้า
+      // ซึ่งไม่ขยับตามการต่ออายุ ใบนำออกอายุสั้นกว่าใบนำเข้ามาก ใบนำเข้าใบเดียว
+      // จึงมีใบนำออกต่อกันหลายรอบ QA เลยเห็นใบที่หมดอายุไปแล้ว
+      // ตอนนี้ backend อ่านจากชีตต่ออายุให้ (ดู license_chain_index.go)
       exportLicenseNo: r.ExportLicenseNo || '',
+
+      // specChange = "Specification Change (Indonesia → Malaysia)"
+      // มีค่าเมื่อแผนผลิตล่าสุดของเครื่องระบุประเทศไม่ตรงกับทะเบียนใบนำเข้า
+      specChange: r.LicenseSpecChange || '',
       by: r.CreatedBy,
       photoURL: r.PhotoURL,
       status: 'MATCHED'
     };
-  }), [mfgRaw, planIndex]);
+  }), [mfgRaw, planIndex, mfgSerials]);
 
   const sourceRows = source === 'wh' ? whRows : mfgRows;
   const columns = COLUMNS[source];
@@ -581,8 +617,8 @@ export default function QAMachineList() {
       //
       // ตารางบนหน้าจอไม่เปลี่ยนตาม แก้แค่ไฟล์ที่ดาวน์โหลด
       const EXPORT_KEYS = {
-        wh: ['machineNo', 'componentLabel', 'partNo', 'serialNo'],
-        mfg: ['machineNo', 'country', 'itDevice', 'partNo', 'serialNo',
+        wh: ['machineNo', 'componentLabel', 'partNo', 'serialNo', 'manufactureSerial'],
+        mfg: ['machineNo', 'country', 'itDevice', 'partNo', 'serialNo', 'manufactureSerial',
               'importLicenseNo', 'exportLicenseNo']
       };
       const exportCols = (EXPORT_KEYS[source] || [])
@@ -641,6 +677,16 @@ export default function QAMachineList() {
         </button> : '—';
     }
     if (c.key === 'status') return <span className="il-badge il-badge-ok">MATCHED</span>;
+
+    // ประเทศที่ถูกเปลี่ยนตามแผน (spec change) ติดป้ายไว้ให้เห็น
+    // ไม่ใช่ข้อผิดพลาด แต่ถ้าไม่บอก คนที่เปิดไฟล์ทะเบียนเทียบอยู่จะงงว่าทำไมไม่ตรง
+    // ป้ายอยู่แค่บนหน้าจอ ไฟล์ Excel / PDF ยังได้ชื่อประเทศเปล่า ๆ เหมือนเดิม
+    if (c.key === 'country' && r.specChange) {
+      return <span className="qa-spec-change" title={r.specChange}>
+          {dash(r.country)}
+          <span className="qa-spec-change-tag">SPEC CHANGE</span>
+        </span>;
+    }
     return dash(r[c.key]);
   }
   // .wmx / .wmx-qa = ขอบเขตของ CSS มือถือเฉพาะหน้า QA (ดู WhMfgMobile.css)
