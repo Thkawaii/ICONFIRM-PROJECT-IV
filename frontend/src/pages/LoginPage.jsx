@@ -3,8 +3,9 @@ import { useAppNavigate } from '../lib/nav.jsx';
 import { login } from '../api/auth.js';
 import { homeRouteForRole } from '../lib/roleRoutes.js';
 import { toastSuccess } from '../lib/toast.js';
-import { EyeIcon, EyeSlashIcon, LockClosedIcon, ShieldCheckIcon, UserIcon } from '../components/icons.jsx';
+import { EyeIcon, EyeSlashIcon, LockClosedIcon, UserIcon } from '../components/icons.jsx';
 import kobelcoLogo from '../assets/brand/kobelco-logo.png';
+import iconfirmLogo from '../assets/brand/iconfirm-logo.png';
 const resolveRoute = homeRouteForRole;
 export default function LoginPage() {
   const navigate = useAppNavigate();
@@ -50,10 +51,8 @@ export default function LoginPage() {
         <div className="brand-lockup">
           <img className="brand-logo" src={kobelcoLogo} alt="KOBELCO" draggable="false" />
           <span className="brand-divider" aria-hidden="true" />
-          <h1 className="brand-title">
-            <ShieldCheckIcon className="shield-icon" />
-            <span>I-CONFIRMATION</span>
-          </h1>
+          <img className="brand-logo-app" src={iconfirmLogo} alt="I-CONFIRMATION" draggable="false" />
+          <h1 className="brand-title sr-only">I-CONFIRMATION</h1>
         </div>
       </div>
 

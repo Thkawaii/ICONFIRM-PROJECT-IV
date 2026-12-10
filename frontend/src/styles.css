@@ -131,6 +131,10 @@ a {
 }
 
 .brand-lockup {
+  /* --brand-logo-h = ความสูงที่สองโลโก้ใช้ร่วมกัน (ขนาดเท่ากัน)
+     กึ่งกลางตัวอักษรของทั้งสองไฟล์อยู่ที่ ~50% ของความสูงพอดี
+     จัด align-items: center แล้วเส้นกลางตรงกันเอง ไม่ต้องเลื่อน */
+  --brand-logo-h: clamp(30px, 7vw, 46px);
   display: flex;
   align-items: center;
   gap: clamp(9px, 2.4vw, 16px);
@@ -138,7 +142,7 @@ a {
 }
 
 .brand-logo {
-  height: clamp(28px, 7.4vw, 44px);
+  height: var(--brand-logo-h);
   width: auto;
   display: block;
   border-radius: 11px;
@@ -149,9 +153,22 @@ a {
   flex-shrink: 0;
 }
 
+.brand-logo-app {
+  height: var(--brand-logo-h);
+  width: auto;
+  min-width: 0;
+  /* ดึงเข้าหาเส้นคั่นให้ชิดขึ้น (gap ของ .brand-lockup กว้างเกินสำหรับโลโก้นี้) */
+  margin-left: clamp(-8px, -0.9vw, -3px);
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 22px rgba(13, 43, 74, 0.16));
+  user-select: none;
+  flex-shrink: 1;
+}
+
 .brand-divider {
   width: 1.5px;
-  height: clamp(22px, 6vw, 32px);
+  height: calc(var(--brand-logo-h) * 0.72);
   border-radius: 2px;
   background: linear-gradient(180deg, transparent, #cbd5e1 22%, #cbd5e1 78%, transparent);
   flex-shrink: 0;

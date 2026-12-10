@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   background: var(--brand-500);
-  padding: 14px 24px;
+  padding: 9px 24px;
 }
 
 .shell-topbar .brand-row {
@@ -163,7 +163,7 @@
 
 @media (max-width: 560px) {
   .shell-topbar {
-    padding: 12px 14px;
+    padding: 8px 14px;
     gap: 8px;
   }
 
@@ -214,7 +214,7 @@
 
 @media (max-width: 400px) {
   .shell-topbar {
-    padding: 10px 12px;
+    padding: 7px 12px;
   }
 
   .shell-topbar .brand-title-sm {
