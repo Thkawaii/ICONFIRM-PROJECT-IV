@@ -1,5 +1,6 @@
 import { useAppNavigate } from '../lib/nav.jsx';
 import kobelcoLogo from '../assets/brand/kobelco-logo-white.png';
+import iconfirmLogo from '../assets/brand/iconfirm-logo-white.png';
 export default function DashboardPage() {
   const navigate = useAppNavigate();
   function handleLogout() {
@@ -12,7 +13,8 @@ export default function DashboardPage() {
         <div className="brand-row">
           <img className="brand-logo-topbar" src={kobelcoLogo} alt="KOBELCO" draggable="false" />
           <span className="brand-divider-topbar" aria-hidden="true" />
-          <h1 className="brand-title-sm">I-CONFIRMATION</h1>
+          <img className="brand-logo-topbar brand-logo-topbar-app" src={iconfirmLogo} alt="I-CONFIRMATION" draggable="false" />
+          <h1 className="brand-title-sm sr-only">I-CONFIRMATION</h1>
         </div>
         <button className="wh-logout-btn" onClick={handleLogout}>
           Logout

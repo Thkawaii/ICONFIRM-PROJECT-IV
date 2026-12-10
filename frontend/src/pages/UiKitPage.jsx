@@ -5,7 +5,7 @@ export default function UiKitPage() {
   return <div className="min-h-screen bg-slate-100 font-sans">
       <header className="bg-brand-500 px-6 py-5">
         <p className="font-mono text-[11px] tracking-[0.14em] text-white/70 uppercase">
-          KOBELCO I-CONFIRM
+          I-CONFIRMATION
         </p>
         <h1 className="mt-1 text-xl font-bold text-white">ชุดส่วนประกอบหน้าเว็บ</h1>
       </header>

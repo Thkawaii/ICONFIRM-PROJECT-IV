@@ -2,6 +2,7 @@ import { useAppNavigate, useAppView } from '../lib/nav.jsx';
 import { logout } from '../api/auth.js';
 import { ArrowRightStartOnRectangleIcon } from './icons.jsx';
 import kobelcoLogo from '../assets/brand/kobelco-logo-white.png';
+import iconfirmLogo from '../assets/brand/iconfirm-logo-white.png';
 const ROLE_LABELS = {
   ADMIN: 'Admin',
   LOG: 'LOG User',
@@ -33,7 +34,8 @@ export default function AppShell({
         <div className="brand-row">
           <img className="brand-logo-topbar" src={kobelcoLogo} alt="KOBELCO" draggable="false" />
           <span className="brand-divider-topbar" aria-hidden="true" />
-          <h1 className="brand-title-sm">I-CONFIRMATION</h1>
+          <img className="brand-logo-topbar brand-logo-topbar-app" src={iconfirmLogo} alt="I-CONFIRMATION" draggable="false" />
+          <h1 className="brand-title-sm sr-only">I-CONFIRMATION</h1>
         </div>
 
         <div className="shell-topbar-right">

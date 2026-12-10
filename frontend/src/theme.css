@@ -290,9 +290,15 @@
   z-index: 40;
 }
 
+.shell-topbar .brand-row,
+.wh-topbar .brand-row {
+  /* ความสูงที่สองโลโก้ใช้ร่วมกัน (ดูคำอธิบายที่ .brand-lockup) */
+  --brand-logo-h: 30px;
+}
+
 .shell-topbar .brand-logo-topbar,
 .wh-topbar .brand-logo-topbar {
-  height: 26px;
+  height: var(--brand-logo-h);
   width: auto;
   display: block;
   flex-shrink: 0;
@@ -300,10 +306,20 @@
   filter: drop-shadow(0 1px 2px rgb(16 24 40 / 0.18));
 }
 
+.shell-topbar .brand-logo-topbar-app,
+.wh-topbar .brand-logo-topbar-app {
+  height: var(--brand-logo-h);
+  min-width: 0;
+  /* ดึงเข้าหาเส้นคั่นให้ชิดขึ้น (gap ของ .brand-row กว้างเกินสำหรับโลโก้นี้) */
+  margin-left: -4px;
+  object-fit: contain;
+  flex-shrink: 1;
+}
+
 .shell-topbar .brand-divider-topbar,
 .wh-topbar .brand-divider-topbar {
   width: 1.5px;
-  height: 22px;
+  height: calc(var(--brand-logo-h) * 0.72);
   border-radius: 2px;
   flex-shrink: 0;
   background: linear-gradient(
@@ -321,9 +337,26 @@
 }
 
 @media (max-width: 640px) {
-  .shell-topbar .brand-logo-topbar,
-  .wh-topbar .brand-logo-topbar {
-    height: 22px;
+  .shell-topbar .brand-row,
+  .wh-topbar .brand-row {
+    --brand-logo-h: 26px;
+  }
+
+  .shell-topbar .brand-logo-topbar-app,
+  .wh-topbar .brand-logo-topbar-app {
+    margin-left: -3px;
+  }
+}
+
+@media (max-width: 400px) {
+  .shell-topbar .brand-row,
+  .wh-topbar .brand-row {
+    --brand-logo-h: 22px;
+  }
+
+  .shell-topbar .brand-logo-topbar-app,
+  .wh-topbar .brand-logo-topbar-app {
+    margin-left: -2px;
   }
 }
 
