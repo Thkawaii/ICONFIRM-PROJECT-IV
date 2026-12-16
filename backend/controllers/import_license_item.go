@@ -600,6 +600,9 @@ func UploadImportLicenseItems(c *gin.Context) {
 		seen     = map[string]bool{}
 		skipped  int
 		problems []string
+
+		// แถวที่ไม่ได้ระบุ "ส่งออกไปประเทศ" — เจอแม้แถวเดียวก็ตีไฟล์กลับทั้งไฟล์
+		missingCountry []importMissingCountryRow
 	)
 
 	dupSkip, dupProblems := findDuplicateKnownColumns(
@@ -679,6 +682,13 @@ func UploadImportLicenseItems(c *gin.Context) {
 		}
 		seen[row.MachineNo] = true
 
+		if exportCountryUnspecified(row.ExportCountry) {
+			missingCountry = append(missingCountry, importMissingCountryRow{
+				Row:       i + 1,
+				MachineNo: row.MachineNo,
+			})
+		}
+
 		parsed = append(parsed, row)
 	}
 
@@ -687,6 +697,15 @@ func UploadImportLicenseItems(c *gin.Context) {
 			return
 		}
 		c.JSON(400, gin.H{"message": "ไม่พบแถวข้อมูลที่นำเข้าได้ในไฟล์นี้"})
+		return
+	}
+
+	// ประเทศปลายทางขาดแม้แถวเดียว = ไม่รับทั้งไฟล์
+	//
+	// ตัดจบตรงนี้ ก่อนจับคู่กับของเดิมและก่อนแตะฐานข้อมูลสักคำสั่ง
+	// ของในระบบจึงไม่ถูกอัปเดต ไม่ถูกลบตามไฟล์ (sync delete) และลำดับแถวไม่ขยับ
+	if len(missingCountry) > 0 {
+		respondImportCountryRequired(c, fileHeader.Filename, missingCountry, len(parsed), userID, userName)
 		return
 	}
 
@@ -1049,6 +1068,9 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 	fallbackIssueDate := scanIssueDateFromHeaderBlock(rows, headerIdx)
 	hasRemarkCol := importLicenseHasRemarkColumn(headers)
 	var newItems []models.LicenseItem
+	// แถวที่ไม่ได้ระบุประเทศปลายทาง — ตอนอัปจริงจะถูกตีกลับทั้งไฟล์
+	// ต้องบอกตั้งแต่ขั้นตรวจสอบ ไม่ใช่ให้กดอัปแล้วค่อยเจอ
+	var missingCountry []importMissingCountryRow
 	seenMachine := map[string]bool{}
 	dupSkip, _ := findDuplicateKnownColumns(
 		headers,
@@ -1081,6 +1103,12 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 			continue
 		}
 		seenMachine[it.MachineNo] = true
+		if exportCountryUnspecified(it.ExportCountry) {
+			missingCountry = append(missingCountry, importMissingCountryRow{
+				Row:       i + 1,
+				MachineNo: it.MachineNo,
+			})
+		}
 		newItems = append(newItems, it)
 	}
 
@@ -1162,6 +1190,17 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 
 	total := counts["NEW"] + counts["UPDATED"] + counts["CHANGED"] + counts["UNCHANGED"] + counts["LOCKED"]
 
+	// ไฟล์นี้อัปไม่ผ่านแน่ ๆ ถ้ายังมีแถวที่ไม่ได้ระบุประเทศปลายทาง
+	// ส่งข้อความเดียวกับตอนอัปจริง จะได้ไม่ต้องอ่านสองสำนวนสำหรับเรื่องเดียวกัน
+	blockMessage := ""
+	if len(missingCountry) > 0 {
+		blockMessage = importMissingCountryMessage
+	}
+	missingCountryRows := make([]gin.H, 0, len(missingCountry))
+	for _, m := range missingCountry {
+		missingCountryRows = append(missingCountryRows, gin.H{"row": m.Row, "machineNo": m.MachineNo})
+	}
+
 	c.JSON(200, gin.H{
 		"file":        fileHeader.Filename,
 		"headerFound": true,
@@ -1171,16 +1210,20 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 		"keyLabel":    "หมายเลขเครื่อง",
 		"coreFields":  []string{"เลขใบอนุญาต", "อินวอยซ์", "หมายเลขการผลิต", "แบบ/รุ่น"},
 		"summary": gin.H{
-			"total":        total,
-			"new":          counts["NEW"],
-			"updated":      counts["UPDATED"],
-			"changed":      counts["CHANGED"],
-			"unchanged":    counts["UNCHANGED"],
-			"locked":       counts["LOCKED"],
-			"deleted":      deleteCount,
-			"deleteLocked": deleteLocked,
+			"total":          total,
+			"new":            counts["NEW"],
+			"updated":        counts["UPDATED"],
+			"changed":        counts["CHANGED"],
+			"unchanged":      counts["UNCHANGED"],
+			"locked":         counts["LOCKED"],
+			"deleted":        deleteCount,
+			"deleteLocked":   deleteLocked,
+			"missingCountry": len(missingCountry),
 		},
-		"rows": preview,
+		"blocked":        len(missingCountry) > 0,
+		"blockMessage":   blockMessage,
+		"missingCountry": missingCountryRows,
+		"rows":           preview,
 	})
 }
 

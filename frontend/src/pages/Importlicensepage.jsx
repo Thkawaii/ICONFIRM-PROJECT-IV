@@ -607,8 +607,19 @@ export default function ImportLicensePage() {
     setUploading(true);
     setUploadMsg(null);
     try {
-      const summary = previewData?.summary || (await previewImportLicense(file))?.summary;
-      if (!(await confirmUploadDeletes(summary, file.name))) {
+      // ตรวจก่อนเสมอ (ถ้ายังไม่ได้กดตรวจสอบ) — ใช้ผลเดิมถ้ามีแล้ว
+      const check = previewData || (await previewImportLicense(file));
+
+      // ไม่ได้ระบุ "ส่งออกไปประเทศ" = อัปไม่ได้ ไม่ต้องส่งไฟล์ขึ้นไปให้โดนตีกลับ
+      // แสดงผลตรวจค้างไว้ด้วย คนอัปจะได้เห็นว่าแถวไหนขาดโดยไม่ต้องกดตรวจซ้ำ
+      if (check?.blocked) {
+        setPreviewData(check);
+        setUploadMsg({
+          error: check.blockMessage || 'ข้อมูลใบอนุญาตนำเข้านี้ยังไม่ได้ระบุ "ส่งออกไปประเทศ"'
+        });
+        return;
+      }
+      if (!(await confirmUploadDeletes(check?.summary, file.name))) {
         return;
       }
       const result = await uploadImportLicense(file);
