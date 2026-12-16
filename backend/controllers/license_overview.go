@@ -1846,10 +1846,14 @@ func GetLicenseUploadLog(c *gin.Context) {
 	}
 
 	// ประวัติการอัปโหลดย้อนหลัง (ใคร / เมื่อไร / ไฟล์อะไร / กี่รายการ / error กี่)
+	//
+	// รวมไฟล์ที่ถูกตีกลับด้วย (upload_rejected — เช่น ไม่ได้ระบุส่งออกไปประเทศ)
+	// คนอัปเห็นว่าอัปไปแล้วแต่ไม่เข้า ไม่ใช่หายไปเฉย ๆ แล้วมานั่งเดาว่าอัปไปหรือยัง
+	// ส่วน "ไฟล์ล่าสุด" ด้านบนยังนับเฉพาะไฟล์ที่เข้าระบบจริง
 	var logs []models.AuditLog
 	config.DB.Where("source_table IN ?", []string{
 		"IMPORT_LICENSE", "EXPORT_LICENSE", "LICENSE_RENEWAL", "LICENSE_RENEWAL_HISTORY",
-	}).Where("action IN ?", []string{"upload", "upload_excel"}).
+	}).Where("action IN ?", []string{"upload", "upload_excel", "upload_rejected"}).
 		Order("action_datetime desc").Limit(200).Find(&logs)
 
 	history := make([]LicenseUploadHistoryRow, 0, len(logs))

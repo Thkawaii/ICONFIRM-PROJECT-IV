@@ -706,6 +706,22 @@ export function ChangePreview({
     }}>
         <strong>{result.file}</strong>
       </div>
+
+      {/* ไฟล์ที่อัปไม่ผ่านแน่ ๆ — บอกตรงหัวผลตรวจ ไม่ใช่ให้ไปไล่อ่านในตารางแถว
+          ตอนนี้มีกรณีเดียว: บัญชีใบอนุญาตนำเข้าที่ไม่ได้ระบุ "ส่งออกไปประเทศ" */}
+      {result.blocked && <div style={{
+      marginBottom: 10,
+      padding: '10px 12px',
+      background: '#fef2f2',
+      border: '1px solid #fecaca',
+      borderRadius: 10,
+      color: '#b42318',
+      fontWeight: 600,
+      lineHeight: 1.6
+    }} role="alert">
+          {result.blockMessage || 'ไฟล์นี้อัปโหลดไม่ได้'}
+        </div>}
+
       <div style={{
       display: 'flex',
       flexWrap: 'wrap',
@@ -721,6 +737,7 @@ export function ChangePreview({
         {s.deleted > 0 && stat('ลบ (ไม่มีในไฟล์แล้ว)', s.deleted, '#fee2e2', '#991b1b')}
         {s.deleteLocked > 0 && stat('ไม่มีในไฟล์ แต่สแกนแล้ว (ไม่ลบ)', s.deleteLocked, '#f1f5f9', '#475569')}
         {s.merged > 0 && stat('ยุบแถวซ้ำ (เครื่องเดียวกัน)', s.merged, '#ede9fe', '#5b21b6')}
+        {s.missingCountry > 0 && stat('ไม่ระบุประเทศ (อัปไม่ได้)', s.missingCountry, '#fee2e2', '#991b1b')}
       </div>
 
       {showType && byType.length > 0 && <div style={{
