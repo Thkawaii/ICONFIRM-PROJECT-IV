@@ -85,6 +85,10 @@ func CreateImportLicenseItems(c *gin.Context) {
 		c.JSON(400, gin.H{"message": "กรุณาเลือกประเทศปลายทาง (ส่งออกไปประเทศ)"})
 		return
 	}
+	if exportCountryInvalid(in.ExportCountry) {
+		c.JSON(400, gin.H{"message": importInvalidCountryMessage})
+		return
+	}
 
 	// ---- หมายเลขเครื่อง ----
 	//

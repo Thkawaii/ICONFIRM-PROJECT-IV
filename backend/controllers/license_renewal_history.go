@@ -232,7 +232,10 @@ func ledgerGroupKey(r models.LicenseRenewal) string {
 // ---------------------------------------------------------------------------
 
 // ledgerCountrySep: ตัวคั่นชื่อประเทศในช่อง COUNTRY ที่พบในไฟล์จริง
-var ledgerCountrySep = regexp.MustCompile(`[,/]|\s+และ\s+|\s+and\s+`)
+//
+// (?i) เพราะผู้เรียกบางรายส่งข้อความที่ทำเป็นตัวพิมพ์ใหญ่มาแล้ว
+// ถ้าไม่ใส่ คำว่า "AND" จะไม่ถูกตัด แล้ว "INDONESIA AND MALAYSIA" จะถูกนับเป็นชื่อเดียว
+var ledgerCountrySep = regexp.MustCompile(`(?i)[,/]|\s+และ\s+|\s+and\s+`)
 
 // ledgerCountryNames: แยกช่อง COUNTRY เป็นรายชื่อประเทศ เรียงให้คงที่เพื่อใช้เทียบกันได้
 //
