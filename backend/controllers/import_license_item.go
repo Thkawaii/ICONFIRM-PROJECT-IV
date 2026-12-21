@@ -601,8 +601,9 @@ func UploadImportLicenseItems(c *gin.Context) {
 		skipped  int
 		problems []string
 
-		// แถวที่ไม่ได้ระบุ "ส่งออกไปประเทศ" — เจอแม้แถวเดียวก็ตีไฟล์กลับทั้งไฟล์
-		missingCountry []importMissingCountryRow
+		// แถวที่ช่อง "ส่งออกไปประเทศ" มีปัญหา — เจอแม้แถวเดียวก็ตีไฟล์กลับทั้งไฟล์
+		missingCountry []importCountryRow // ไม่ได้กรอก
+		invalidCountry []importCountryRow // กรอกแล้วแต่ใช้เทียบไม่ได้
 	)
 
 	dupSkip, dupProblems := findDuplicateKnownColumns(
@@ -682,8 +683,14 @@ func UploadImportLicenseItems(c *gin.Context) {
 		}
 		seen[row.MachineNo] = true
 
-		if exportCountryUnspecified(row.ExportCountry) {
-			missingCountry = append(missingCountry, importMissingCountryRow{
+		switch {
+		case exportCountryUnspecified(row.ExportCountry):
+			missingCountry = append(missingCountry, importCountryRow{
+				Row:       i + 1,
+				MachineNo: row.MachineNo,
+			})
+		case exportCountryInvalid(row.ExportCountry):
+			invalidCountry = append(invalidCountry, importCountryRow{
 				Row:       i + 1,
 				MachineNo: row.MachineNo,
 			})
@@ -700,12 +707,21 @@ func UploadImportLicenseItems(c *gin.Context) {
 		return
 	}
 
-	// ประเทศปลายทางขาดแม้แถวเดียว = ไม่รับทั้งไฟล์
+	// ประเทศปลายทางมีปัญหาแม้แถวเดียว = ไม่รับทั้งไฟล์
 	//
 	// ตัดจบตรงนี้ ก่อนจับคู่กับของเดิมและก่อนแตะฐานข้อมูลสักคำสั่ง
 	// ของในระบบจึงไม่ถูกอัปเดต ไม่ถูกลบตามไฟล์ (sync delete) และลำดับแถวไม่ขยับ
+	//
+	// ไล่ช่องว่างก่อน เพราะเป็นอาการที่คนแก้ไฟล์เข้าใจง่ายที่สุด
+	// ไฟล์ที่มีทั้งสองอาการจะได้ข้อความของช่องว่างก่อน แล้วค่อยเจออีกอาการรอบถัดไป
 	if len(missingCountry) > 0 {
-		respondImportCountryRequired(c, fileHeader.Filename, missingCountry, len(parsed), userID, userName)
+		respondImportCountryRejected(c, fileHeader.Filename, importMissingCountryMessage,
+			"missingCountry", missingCountry, len(parsed), userID, userName)
+		return
+	}
+	if len(invalidCountry) > 0 {
+		respondImportCountryRejected(c, fileHeader.Filename, importInvalidCountryMessage,
+			"invalidCountry", invalidCountry, len(parsed), userID, userName)
 		return
 	}
 
@@ -1068,9 +1084,10 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 	fallbackIssueDate := scanIssueDateFromHeaderBlock(rows, headerIdx)
 	hasRemarkCol := importLicenseHasRemarkColumn(headers)
 	var newItems []models.LicenseItem
-	// แถวที่ไม่ได้ระบุประเทศปลายทาง — ตอนอัปจริงจะถูกตีกลับทั้งไฟล์
+	// แถวที่ช่องประเทศปลายทางมีปัญหา — ตอนอัปจริงจะถูกตีกลับทั้งไฟล์
 	// ต้องบอกตั้งแต่ขั้นตรวจสอบ ไม่ใช่ให้กดอัปแล้วค่อยเจอ
-	var missingCountry []importMissingCountryRow
+	var missingCountry []importCountryRow
+	var invalidCountry []importCountryRow
 	seenMachine := map[string]bool{}
 	dupSkip, _ := findDuplicateKnownColumns(
 		headers,
@@ -1103,8 +1120,14 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 			continue
 		}
 		seenMachine[it.MachineNo] = true
-		if exportCountryUnspecified(it.ExportCountry) {
-			missingCountry = append(missingCountry, importMissingCountryRow{
+		switch {
+		case exportCountryUnspecified(it.ExportCountry):
+			missingCountry = append(missingCountry, importCountryRow{
+				Row:       i + 1,
+				MachineNo: it.MachineNo,
+			})
+		case exportCountryInvalid(it.ExportCountry):
+			invalidCountry = append(invalidCountry, importCountryRow{
 				Row:       i + 1,
 				MachineNo: it.MachineNo,
 			})
@@ -1190,15 +1213,14 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 
 	total := counts["NEW"] + counts["UPDATED"] + counts["CHANGED"] + counts["UNCHANGED"] + counts["LOCKED"]
 
-	// ไฟล์นี้อัปไม่ผ่านแน่ ๆ ถ้ายังมีแถวที่ไม่ได้ระบุประเทศปลายทาง
+	// ไฟล์นี้อัปไม่ผ่านแน่ ๆ ถ้าช่องประเทศปลายทางยังมีปัญหา
 	// ส่งข้อความเดียวกับตอนอัปจริง จะได้ไม่ต้องอ่านสองสำนวนสำหรับเรื่องเดียวกัน
 	blockMessage := ""
-	if len(missingCountry) > 0 {
+	switch {
+	case len(missingCountry) > 0:
 		blockMessage = importMissingCountryMessage
-	}
-	missingCountryRows := make([]gin.H, 0, len(missingCountry))
-	for _, m := range missingCountry {
-		missingCountryRows = append(missingCountryRows, gin.H{"row": m.Row, "machineNo": m.MachineNo})
+	case len(invalidCountry) > 0:
+		blockMessage = importInvalidCountryMessage
 	}
 
 	c.JSON(200, gin.H{
@@ -1219,10 +1241,12 @@ func PreviewImportLicenseMapping(c *gin.Context) {
 			"deleted":        deleteCount,
 			"deleteLocked":   deleteLocked,
 			"missingCountry": len(missingCountry),
+			"invalidCountry": len(invalidCountry),
 		},
-		"blocked":        len(missingCountry) > 0,
+		"blocked":        blockMessage != "",
 		"blockMessage":   blockMessage,
-		"missingCountry": missingCountryRows,
+		"missingCountry": importCountryRowsJSON(missingCountry),
+		"invalidCountry": importCountryRowsJSON(invalidCountry),
 		"rows":           preview,
 	})
 }

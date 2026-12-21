@@ -386,8 +386,13 @@ export default function WHIssuePanel() {
         // ต้องไปแก้ที่ไฟล์ ถ้าไม่บอกจะเสียเวลาหยิบกล่องใหม่มายิงซ้ำเรื่อย ๆ
         //
         // ผิดเรื่อง P/N หรือ S/N ยังขึ้นสั้น ๆ เหมือนเดิม เพราะคนตรวจเองได้จากกล่อง
+        //
+        // res.note = บรรทัดบอกว่าต้องไปทำอะไรต่อ (backend ส่งมาเฉพาะบางกรณี)
+        // ตอนนี้ใช้กับกรณี IT Controller ที่ LOG ยังไม่ได้อัปใบอนุญาตนำเข้า
+        // ซึ่งกล่องไม่ได้ผิด คนยิงแก้เองไม่ได้ ต้องให้ LOG อัปไฟล์ก่อน
         await scanErrorAlert(res?.message || 'ข้อมูลไม่ถูกต้อง', {
-          rows: mismatchRows(res)
+          rows: mismatchRows(res),
+          note: res?.note
         });
       }
     } catch (err) {

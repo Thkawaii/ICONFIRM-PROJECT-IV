@@ -738,6 +738,7 @@ export function ChangePreview({
         {s.deleteLocked > 0 && stat('ไม่มีในไฟล์ แต่สแกนแล้ว (ไม่ลบ)', s.deleteLocked, '#f1f5f9', '#475569')}
         {s.merged > 0 && stat('ยุบแถวซ้ำ (เครื่องเดียวกัน)', s.merged, '#ede9fe', '#5b21b6')}
         {s.missingCountry > 0 && stat('ไม่ระบุประเทศ (อัปไม่ได้)', s.missingCountry, '#fee2e2', '#991b1b')}
+        {s.invalidCountry > 0 && stat('ประเทศไม่ถูกต้อง (อัปไม่ได้)', s.invalidCountry, '#fee2e2', '#991b1b')}
       </div>
 
       {showType && byType.length > 0 && <div style={{

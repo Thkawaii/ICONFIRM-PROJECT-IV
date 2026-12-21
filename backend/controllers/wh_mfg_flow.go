@@ -1104,25 +1104,34 @@ func IssueFlowPart(c *gin.Context) {
 	}
 
 	// เทียบกับทะเบียนใบอนุญาตนำเข้า — เฉพาะของที่สแกน S/N รายกล่อง (IT Controller)
+	// และเฉพาะเครื่องที่ส่ง Indonesia / Malaysia (ดู checkCountryAgainstLicense)
 	//
-	// แผน Planning PCP ไม่ได้ระบุว่าเครื่องคันไหนต้องใช้กล่องไหน
-	// ความถูกต้องที่ยังตรวจอยู่เหลือเรื่องเดียวคือประเทศปลายทาง
-	// และตรวจเฉพาะ Indonesia กับ Malaysia เท่านั้น (ดู checkCountryAgainstLicense)
+	//	ไม่มี S/N ในทะเบียน      → ไม่ผ่าน (LOG ยังไม่ได้อัปใบนำเข้าของกล่องนี้)
+	//	ประเทศในใบไม่ตรงกับแผน   → ไม่ผ่าน
+	//
+	// แผน Planning PCP ไม่ได้ระบุว่าเครื่องคันไหนต้องใช้กล่องไหน จึงไม่เทียบ P/N
+	// ประเทศอื่นยิงอะไรมาก็บันทึก ไม่เทียบอะไรเลย
+
+	// licenseItem = แถวในทะเบียนที่รองรับกล่องนี้ (nil = ไม่ได้เทียบ หรือไม่เจอ)
+	// ใช้ผูกเลขใบนำเข้ากับการจ่ายของตอนบันทึก
 	var licenseItem *models.LicenseItem
 
-	// เทียบกับทะเบียนใบอนุญาตเฉพาะ Indonesia กับ Malaysia และเทียบแค่ประเทศ
+	// licenseMissingMsg = ข้อความเฉพาะกรณี "ไม่มีใบนำเข้ารองรับกล่องนี้"
 	//
-	// ไม่เทียบ P/N และไม่ปฏิเสธเมื่อหา S/N ในทะเบียนไม่เจอ
-	// เพราะหน้างานอ่าน P/N กับ S/N จากสติกเกอร์บนกล่องอยู่แล้ว
-	// สิ่งที่คนมองด้วยตาไม่เห็นคือประเทศปลายทางของใบอนุญาต จึงเหลือเช็คแค่นั้น
-	//
-	// ประเทศอื่นยิงอะไรมาก็บันทึก ไม่เทียบอะไรเลย
+	// ต้องแยกออกมาจาก problems เพราะกรณีนี้ต้องขึ้นเลข IT Controller บนหน้าจอ
+	// ไม่ใช่ขึ้นคำว่า "ข้อมูลไม่ถูกต้อง" รวม ๆ เหมือนกรณีอื่น — คนหน้างานต้องเอา
+	// เลขนี้ไปแจ้ง WH จึงต้องเห็นเลขตั้งแต่ป๊อปอัปแรก
+	var licenseMissingMsg string
+
 	if component == ComponentITC && scannedSN != "" {
 		chk := checkCountryAgainstLicense(scannedSN, machine.Customer)
 		licenseItem = chk.Item
 		if chk.Problem != "" {
 			problems = append(problems, chk.Problem)
 			wrongs = append(wrongs, wrongField{chk.Field, chk.Scanned, chk.Expected, chk.Problem, chk.Serial})
+			if chk.NotFound {
+				licenseMissingMsg = chk.Problem
+			}
 		}
 	}
 
@@ -1157,17 +1166,27 @@ func IssueFlowPart(c *gin.Context) {
 			})
 		}
 
-		// เหลือกรณีเดียวที่ปฏิเสธได้แล้ว คือประเทศไม่ตรง
-		// "ยังไม่มีข้อมูลในระบบ" ไม่ใช้อีกต่อไป เพราะ S/N ที่หาไม่เจอในทะเบียน
-		// ถือว่าผ่าน ไม่ได้ถือว่าผิด
+		// ข้อความหลักบนป๊อปอัป
+		//
+		//	ไม่มีใบนำเข้ารองรับกล่องนี้  ขึ้นเลข IT Controller ที่ยิงมาตรง ๆ
+		//	                            พร้อมบรรทัดบอกว่าต้องไปแจ้ง WH
+		//	กรณีอื่น                     ขึ้น "ข้อมูลไม่ถูกต้อง" เหมือนเดิม
+		//	                            แล้วให้หน้าเว็บจัดป้ายสองค่าจาก wrong เอง
 		msg := FlowMsgInvalid
+		note := ""
+		if licenseMissingMsg != "" {
+			msg = licenseMissingMsg
+			note = ITControllerMissingHint
+		}
 
 		c.JSON(200, gin.H{
-			"matched": false,
-			"status":  FlowStatusMismatch,
-			"message": msg,
-			"detail":  strings.Join(problems, " · "),
-			"wrong":   wrongList,
+			"matched":        false,
+			"status":         FlowStatusMismatch,
+			"message":        msg,
+			"note":           note,
+			"licenseMissing": licenseMissingMsg != "",
+			"detail":         strings.Join(problems, " · "),
+			"wrong":          wrongList,
 		})
 		return
 	}
