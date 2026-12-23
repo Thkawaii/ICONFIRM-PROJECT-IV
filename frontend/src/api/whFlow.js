@@ -38,11 +38,12 @@ export function flowComponentLabel(code) {
 
 // รายชื่อ MC# ที่ WH เลือกได้ (มาจากไฟล์ Planning WH — ชีต Engine_IT allocation)
 //
-// date ว่าง = เครื่องที่ต้องจ่าย 15 วันย้อนหลัง ถึงอีก 15 วันข้างหน้า ตามแผน Daily plan
+// date ว่าง = เครื่องที่ต้องจ่ายย้อนหลัง 15 วัน ถึงอีก 30 วันข้างหน้า ตามแผน Daily plan
 // date = 'all' = ทั้งหมด · date = 'YYYY-MM-DD' = ของวันนั้นวันเดียว
 //
-// ช่วง 15 วันกำหนดไว้ฝั่ง backend (FlowPlanAheadDays / FlowPlanBehindDays ใน wh_mfg_flow.go)
-// ถ้าเปลี่ยนต้องแก้ข้อความใน WHIssuePanel.jsx ด้วย
+// ช่วงวันกำหนดไว้ฝั่ง backend (FlowPlanAheadDays / FlowPlanBehindDays ใน wh_mfg_flow.go)
+// และส่งกลับมาในคำตอบด้วย (planAheadDays / planBehindDays) หน้าจอจึงอ่านจากตรงนั้น
+// ไม่ต้องเขียนเลขซ้ำไว้เอง
 export function getFlowMachines(keyword, date) {
   const params = new URLSearchParams();
   if (keyword) params.set('keyword', keyword);

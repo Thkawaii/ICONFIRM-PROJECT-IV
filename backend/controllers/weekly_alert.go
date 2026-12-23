@@ -13,6 +13,35 @@ import (
 	"iconfirm/models"
 )
 
+// ---------------------------------------------------------------------------
+// อีเมลแจ้งเตือนรายสัปดาห์ = ภาพเดียวกับที่คนเห็นบนหน้าเว็บ
+//
+// กติกาเดียวของไฟล์นี้: "อีเมลไม่มีกติกาของตัวเอง"
+//
+// ทุกรายการและทุกสถานะในจดหมาย คัดลอกมาจากสองหน้าจอที่ผู้ใช้ดูอยู่จริง
+//
+//	ตารางใบอนุญาตนำเข้า  ← แท็บ "ใบอนุญาตนำเข้า" (buildLicenseOverview)
+//	ตารางใบอนุญาตนำออก  ← แท็บ "ใบอนุญาตนำออก" (loadLicenseRenewals + ใบที่กดปิดเอง)
+//
+// ของเดิมอีเมลคิดเองอีกชุดหนึ่ง จึงได้ตัวเลขคนละชุดกับการ์ดสรุปบนหน้าเว็บ:
+//
+//  1. ฝั่งนำเข้าอ่านจากตารางเครื่องรายตัวโดยเอาเฉพาะเครื่องที่ยังไม่ติ๊กเสร็จสิ้น
+//     ใบที่เครื่องถูกติ๊กครบแล้วแต่หน้าเว็บยังขึ้นว่าหมดอายุ จึงหายไปจากจดหมาย
+//  2. ฝั่งนำเข้ายังถูกกรองซ้ำด้วย completedExportImportRefs() ซึ่งเป็นกติกาที่
+//     ไม่มีอยู่บนหน้าเว็บเลย ใบนำเข้าที่ใบนำออกของมันจบแล้วจึงเงียบไปข้างเดียว
+//  3. ฝั่งนำออกอ่านจาก buildLicenseOverview ซึ่งถือว่าใบที่ REMAIN = 0 คือ
+//     "เสร็จสิ้น" แต่การ์ดบนแท็บใบนำออกนับทุกใบที่เลยวันหมดอายุว่า "หมดอายุแล้ว"
+//     ตัวเลขสองฝั่งจึงต่างกันหลายสิบใบ
+//  4. ช่วง "ใกล้หมดอายุ" ใช้เลขจาก .env (15/15 วัน) คนละเลขกับหน้าเว็บ
+//     (นำเข้า 30 วัน · นำออก 14 วัน) ใบที่เหลือ 16–30 วันจึงแดงบนจอแต่เงียบในเมล
+//
+// ตอนนี้ตัดทั้งสี่ข้อออกหมดแล้ว — ไฟล์นี้ไม่ตัดสินใจเองว่าใบไหนจบหรือไม่จบ
+// มีหน้าที่แค่หยิบแถวที่หน้าเว็บขึ้นว่า "ใกล้หมดอายุ" หรือ "หมดอายุแล้ว" มาเรียงลงจดหมาย
+//
+// แปลว่าถ้าตัวเลขบนหน้าเว็บผิด จดหมายจะผิดตามแบบเดียวกัน ซึ่งเป็นสิ่งที่ต้องการ:
+// คนอ่านเทียบจดหมายกับหน้าจอแล้วต้องได้เลขเดียวกันเสมอ
+// ---------------------------------------------------------------------------
+
 func BuildWeeklyReport(w mailer.WeeklyConfig, now time.Time) mailer.WeeklyReport {
 	loc := w.Location
 	if loc == nil {
@@ -21,15 +50,21 @@ func BuildWeeklyReport(w mailer.WeeklyConfig, now time.Time) mailer.WeeklyReport
 	now = now.In(loc)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 
-	// ค่าสำรองเมื่อตั้งค่าไว้ไม่ถูกต้อง — ใช้ 15 วันเท่ากับค่าเริ่มต้นใน config
-	// ถ้าปล่อยเป็นคนละเลขกับ config เวลามีคนตั้ง .env ผิดจะได้พฤติกรรมที่อธิบายไม่ได้
-	importWithin := w.ImportWithinDays
-	if importWithin <= 0 {
-		importWithin = 15
+	// ช่วง "ใกล้หมดอายุ" ต้องเป็นเลขเดียวกับหน้าเว็บ ไม่ใช่เลขจาก .env
+	//
+	// หน้าเว็บใช้ค่าคงที่สองตัวนี้ตัดสินสีของป้ายและตัวเลขบนการ์ดสรุป
+	// ถ้าอีเมลใช้เลขอื่น ใบที่อยู่ระหว่างสองเลขจะแดงบนจอแต่เงียบในจดหมาย
+	// (หรือกลับกัน) ซึ่งคือสาเหตุหลักที่ยอด "ใกล้หมดอายุ" ไม่เคยตรงกัน
+	importWithin := ImportLicenseExpiringWithinDays
+	exportWithin := ExportLicenseExpiringWithinDays
+
+	if w.ImportWithinDays > 0 && w.ImportWithinDays != importWithin {
+		log.Printf("[weekly-alert] ไม่ใช้ WEEKLY_ALERT_IMPORT_WITHIN_DAYS=%d — ยึด %d วันตามหน้า License Overview เพื่อให้ตัวเลขในเมลตรงกับหน้าเว็บ",
+			w.ImportWithinDays, importWithin)
 	}
-	exportWithin := w.ExportWithinDays
-	if exportWithin <= 0 {
-		exportWithin = 15
+	if w.ExportWithinDays > 0 && w.ExportWithinDays != exportWithin {
+		log.Printf("[weekly-alert] ไม่ใช้ WEEKLY_ALERT_EXPORT_WITHIN_DAYS=%d — ยึด %d วันตามแท็บใบอนุญาตนำออก เพื่อให้ตัวเลขในเมลตรงกับหน้าเว็บ",
+			w.ExportWithinDays, exportWithin)
 	}
 
 	weekStart, weekEnd := mailer.WeekBounds(now)
@@ -57,18 +92,27 @@ func BuildWeeklyReport(w mailer.WeeklyConfig, now time.Time) mailer.WeeklyReport
 		Export:           []mailer.ExportRow{},
 	}
 
-	// ใช้ความจริงชุดเดียวกับตารางบนหน้าเว็บ
-	alertIdx := buildLicenseAlertIndex()
-	report.Import, report.ImportCounts, report.ImportTracked = buildImportRows(today, importWithin, alertIdx)
-	report.Export, report.ExportCounts, report.ExportTracked = buildExportRows(today, exportWithin, alertIdx)
+	// ความจริงชุดเดียวกับหน้าเว็บ — อ่านครั้งเดียวแล้วใช้ทั้งสองตาราง
+	overview := loadLicenseOverviewRows()
+
+	report.Import, report.ImportCounts, report.ImportTracked = buildImportRows(today, overview)
+	report.Export, report.ExportCounts, report.ExportTracked = buildExportRows(today, overview)
 	linkImportExportRefs(&report)
 
 	return report
 }
 
+// loadLicenseOverviewRows: แถวบนหน้า License Overview — ว่างเมื่อยังไม่มีฐานข้อมูล
+func loadLicenseOverviewRows() []LicenseOverviewRow {
+	if config.DB == nil {
+		return nil
+	}
+	return buildLicenseOverview()
+}
+
 // linkImportExportRefs เติมเลขใบนำเข้าอ้างอิงให้แถวใบนำออกที่ยังไม่มี โดยอาศัยเลขใบนำออก
 // ที่ใบนำเข้าเองประกาศไว้ล่วงหน้าแล้ว (คอลัมน์ท้ายไฟล์อัปโหลดใบนำเข้า: เลขใบอนุญาตนำออก/
-// วันที่ออก/ส่งออกไปประเทศ) เผื่อกรณีตอนอัปโหลดไฟล์ใบนำออก ไม่ได้กรอกเลขใบนำเข้าอ้างอิงไว้
+// วันที่ออก/ส่งออกไปประเทศ) เผื่อกรณีชีตต่ออายุไม่ได้กรอกเลขใบนำเข้าอ้างอิงไว้
 // — ใบนำเข้าเป็นฝั่งที่มักจะรู้ความสัมพันธ์นี้ก่อน เพราะคอลัมน์นี้มากับไฟล์อัปโหลดใบนำเข้าเอง
 func linkImportExportRefs(report *mailer.WeeklyReport) {
 	forward := map[string]mailer.ImportRow{}
@@ -90,112 +134,31 @@ func linkImportExportRefs(report *mailer.WeeklyReport) {
 }
 
 // ---------------------------------------------------------------------------
-// เชื่อมการแจ้งเตือนเข้ากับหน้า License Overview
-//
-// เดิมอีเมลแจ้งเตือนอ่านจากตารางรายการเครื่องตรง ๆ คนละทางกับตารางบนเว็บ
-// จึงเพี้ยนได้ 3 แบบ:
-//  1. ใบที่ต่ออายุไปแล้ว ยังถูกแจ้งว่าหมดอายุ ทั้งที่มีใบใหม่มาแทนแล้ว
-//  2. ใบที่ชีตต่ออายุเขียนว่า Completed ยังถูกแจ้ง ทั้งที่ปิดงานไปแล้ว
-//  3. ใบที่รู้จักจากชีตต่ออายุอย่างเดียว (ไม่มีรายการเครื่อง) ไม่เคยถูกแจ้งเลย
-//
-// ตอนนี้ใช้ buildLicenseOverview() เป็นความจริงชุดเดียวกับที่คนเห็นบนหน้าเว็บ
+// ตัวแปลสถานะ — หน้าเว็บพูดอะไร จดหมายพูดตามนั้น
 // ---------------------------------------------------------------------------
-type licenseAlertIndex struct {
-	// skip[type|normalized no] = ใบนี้ไม่ต้องแจ้ง (ปิดงานแล้ว หรือต่ออายุไปแล้ว)
-	skip map[string]bool
-	// extra = ใบที่ต้องแจ้ง แต่ไม่มีรายการเครื่องในระบบ จึงไม่โผล่ในวิธีเดิม
-	extra []LicenseOverviewRow
-	// info[type|normalized no] = แถวเดียวกับที่คนเห็นบนหน้า License Overview
-	// ใช้เป็นต้นฉบับของจำนวนเครื่องและวันหมดอายุ ตัวเลขในอีเมลจะได้ตรงกับบนเว็บ
-	info map[string]LicenseOverviewRow
-	// rows = ทุกแถวบนหน้า License Overview ตามลำดับเดิม
-	// เก็บเป็นสไลซ์ด้วย เพราะ map ไม่มีลำดับ และอีเมลต้องเรียงให้คงที่ทุกสัปดาห์
-	rows []LicenseOverviewRow
-}
 
-// rowsOfType: ทุกแถวของใบอนุญาตประเภทนั้น ตามลำดับบนหน้า License Overview
-func (x licenseAlertIndex) rowsOfType(licenseType string) []LicenseOverviewRow {
-	out := []LicenseOverviewRow{}
-	for _, r := range x.rows {
-		if r.LicenseType == licenseType {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-func (x licenseAlertIndex) skipped(licenseType, licenseNo string) bool {
-	return x.skip[licenseType+"|"+NormalizeCodeValue(licenseNo)]
-}
-
-// overview: แถวบนหน้า License Overview ของใบอนุญาตใบนั้น
-func (x licenseAlertIndex) overview(licenseType, licenseNo string) (LicenseOverviewRow, bool) {
-	r, ok := x.info[licenseType+"|"+NormalizeCodeValue(licenseNo)]
-	return r, ok
-}
-
-func buildLicenseAlertIndex() licenseAlertIndex {
-	idx := licenseAlertIndex{
-		skip: map[string]bool{},
-		info: map[string]LicenseOverviewRow{},
-	}
-	if config.DB == nil {
-		return idx
-	}
-	for _, r := range buildLicenseOverview() {
-		idx.info[r.LicenseType+"|"+NormalizeCodeValue(r.CurrentLicenseNo)] = r
-		idx.rows = append(idx.rows, r)
-
-		// ใบเก่าทุกใบในโซ่ถูกแทนที่ด้วยใบปัจจุบันแล้ว ไม่ต้องแจ้งซ้ำ
-		for _, prev := range r.PreviousLicenseNos {
-			idx.skip[r.LicenseType+"|"+NormalizeCodeValue(prev)] = true
-		}
-		if r.Completed {
-			idx.skip[r.LicenseType+"|"+NormalizeCodeValue(r.CurrentLicenseNo)] = true
-			continue
-		}
-		if r.Items == 0 &&
-			(r.Status == models.LicenseStatusExpired || r.Status == models.LicenseStatusExpiring) {
-			idx.extra = append(idx.extra, r)
-		}
-	}
-
-	// ใบนำเข้าที่ใบนำออกซึ่งอ้างอิงถึงมันเสร็จสิ้นครบทุกเครื่องแล้ว ก็ถือว่าใบนำเข้านั้นเสร็จงานไปด้วย
-	// (ของถูกนำออกหมดแล้ว ไม่ต้องแจ้งเตือนฝั่งนำเข้าซ้ำอีก)
-	for ref := range completedExportImportRefs() {
-		idx.skip[models.LicenseTypeImport+"|"+ref] = true
-	}
-
-	return idx
-}
-
-// alertExtraRows: ใบที่ต้องแจ้งของประเภทนั้น ซึ่งไม่มีรายการเครื่องในระบบ
-func (x licenseAlertIndex) alertExtraRows(licenseType string) []LicenseOverviewRow {
-	out := []LicenseOverviewRow{}
-	for _, r := range x.extra {
-		if r.LicenseType == licenseType {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// ---------------------------------------------------------------------------
-// กติกา "เสร็จสิ้นแล้ว" — ต้องตรงกับที่หน้าเว็บใช้ ไม่งั้นอีเมลจะแจ้งใบที่ปิดงานไปแล้ว
+// alertStatusOf: สถานะบนหน้าเว็บ → สถานะของแถวในจดหมาย
 //
-// หน้าเว็บ (isLicenseCompleted ฝั่ง frontend และ buildLicenseOverview ฝั่ง backend)
-// ถือว่าเสร็จเมื่อ "คอลัมน์ completed เป็นจริง หรือ ช่องหมายเหตุมีคำว่าเสร็จสิ้น"
+// แจ้งเฉพาะสองสถานะที่การ์ดสรุปบนหน้าเว็บนับไว้ คือ "ใกล้หมดอายุ" กับ "หมดอายุแล้ว"
+// สถานะอื่น (ปกติ · เสร็จสิ้น · นำออกแล้ว · ปิดโดยผู้ใช้ · ยังไม่ออกใบ · ไม่มีวันหมดอายุ ·
+// ข้อมูลไม่ถูกต้อง) ไม่ได้ถูกนับบนการ์ด จดหมายจึงไม่แจ้งเช่นกัน
 //
-// ตอนนี้การแก้หมายเหตุในตารางตั้งคอลัมน์ completed ให้อัตโนมัติอยู่แล้ว
-// แต่ข้อมูลที่อัปโหลดไว้ก่อนหน้านั้นยังมีคอลัมน์เป็นเท็จทั้งที่หมายเหตุเขียนว่าเสร็จแล้ว
-// จึงต้องอ่านหมายเหตุเป็นทางสำรองเหมือนที่หน้าเว็บทำ
-// ---------------------------------------------------------------------------
+// ไม่ต้องเทียบจำนวนวันซ้ำอีกชั้น เพราะหน้าเว็บตัดสินมาแล้วด้วยช่วงวันของมันเอง
+// การคิดใหม่ในอีเมลคือต้นเหตุที่ทำให้สองฝั่งไม่ตรงกันมาตลอด
+func alertStatusOf(status string) (string, bool) {
+	switch status {
+	case models.LicenseStatusExpired:
+		return mailer.StatusExpired, true
+	case models.LicenseStatusExpiring:
+		return mailer.StatusExpiring, true
+	}
+	return "", false
+}
 
 // overviewMachines: จำนวนเครื่องแบบเดียวกับคอลัมน์ "จำนวนเครื่อง" บนหน้า License Overview
 //
 // หน้าเว็บใช้จำนวนรายการเครื่องจริงเป็นหลัก แต่ใบที่รู้จักจากชีตต่ออายุอย่างเดียว
 // (ยังไม่มีไฟล์รายการเครื่อง) จะไม่มีรายการให้นับ จึงใช้ TOTAL หรือโควต้าแทน
-// ถ้าอีเมลรู้จักแค่รายการเครื่อง ใบกลุ่มนี้จะขึ้นเป็น 0 ทั้งที่บนเว็บมีตัวเลข
 func overviewMachines(r LicenseOverviewRow) int {
 	if r.Items > 0 {
 		return r.Items
@@ -206,223 +169,141 @@ func overviewMachines(r LicenseOverviewRow) int {
 	return 0
 }
 
-// alertExpiryDay: วันหมดอายุที่จะใช้ในอีเมล
-//
-// ยึดวันเดียวกับที่แสดงบนหน้า License Overview เป็นหลัก เพราะหน้านั้นรวมใบทั้งโซ่
-// (รวมใบที่ต่ออายุแล้ว) และเลือกวันที่ช้าที่สุดของกลุ่ม ซึ่งคือใบที่ใช้อยู่จริง
-// ถ้าใบนั้นไม่มีบนหน้าเว็บ ค่อยคำนวณเองจากวันที่ออกใบอนุญาตตามเดิม
-func alertExpiryDay(ov LicenseOverviewRow, hasOverview bool, issue *time.Time, validityMonths int, today time.Time) (time.Time, bool) {
-	if hasOverview && ov.ExpiryDate != nil {
-		e := *ov.ExpiryDate
-		return time.Date(e.Year(), e.Month(), e.Day(), 0, 0, 0, 0, today.Location()), true
+// overviewDaysLeft: จำนวนวันที่หน้าเว็บแสดงไว้ในคอลัมน์ "สถานะ / จำนวนวัน"
+func overviewDaysLeft(r LicenseOverviewRow, today time.Time) int {
+	if r.DaysLeft != nil {
+		return *r.DaysLeft
 	}
-	if issue == nil {
-		return time.Time{}, false
+	if r.ExpiryDate == nil {
+		return 0
 	}
-	e := issue.AddDate(0, validityMonths, 0)
-	return time.Date(e.Year(), e.Month(), e.Day(), 0, 0, 0, 0, today.Location()), true
-}
-
-// completedExportImportRefs คืนเลขที่ใบนำเข้า (normalize แล้ว) ที่ใบนำออกซึ่งอ้างอิงถึง
-// เสร็จสิ้นครบทุกเครื่องแล้ว (ไม่มีเครื่องค้างแม้แต่เครื่องเดียวในใบนำออกเลขนั้น)
-//
-// ถ้าใบนำเข้าใบเดียวถูกอ้างอิงโดยหลายใบนำออก และยังมีใบนำออกบางใบที่ยังไม่เสร็จ
-// จะยังไม่ถือว่าใบนำเข้านั้นเสร็จงาน
-//
-// อ่านจากตาราง license_items — เครื่องหนึ่งแถวรู้ทั้งเลขใบนำเข้าและเลขใบนำออก
-// ของตัวเอง จึงจับคู่สองฝั่งได้จากตารางเดียว ไม่ต้องมีตารางใบนำออกแยก
-func completedExportImportRefs() map[string]bool {
-	refs := map[string]bool{}
-	if config.DB == nil {
-		return refs
-	}
-
-	var items []models.LicenseItem
-	if err := config.DB.Find(&items).Error; err != nil {
-		return refs
-	}
-
-	type group struct {
-		pending bool
-		refs    map[string]bool
-	}
-	groups := map[string]*group{}
-
-	for _, it := range items {
-		key := strings.TrimSpace(it.ExportLicenseNo)
-		if key == "" {
-			// เครื่องที่ยังไม่มีใบนำออก = งานยังไม่จบ แต่ไม่รู้ว่าอยู่ใบนำออกใบไหน
-			// จึงไม่มีกลุ่มให้ค้าง ปล่อยให้ฝั่งใบนำเข้าตัดสินเองจากจำนวนเครื่องที่ปิดแล้ว
-			continue
-		}
-		g, ok := groups[key]
-		if !ok {
-			g = &group{refs: map[string]bool{}}
-			groups[key] = g
-		}
-		if ref := strings.TrimSpace(it.LicenseNo); ref != "" {
-			g.refs[NormalizeCodeValue(ref)] = true
-		}
-		if !importItemDone(it) {
-			g.pending = true
-		}
-	}
-
-	for _, g := range groups {
-		if g.pending {
-			continue
-		}
-		for ref := range g.refs {
-			refs[ref] = true
-		}
-	}
-	return refs
+	return models.DaysBetween(today, *r.ExpiryDate)
 }
 
 func importItemDone(it models.LicenseItem) bool {
 	return it.Completed || models.NoteMeansCompleted(it.Remark)
 }
 
-func buildImportRows(today time.Time, withinDays int, alertIdx licenseAlertIndex) ([]mailer.ImportRow, mailer.Counts, int) {
+// ---------------------------------------------------------------------------
+// ตารางใบอนุญาตนำเข้า = แท็บ "ใบอนุญาตนำเข้า" บนหน้า License Overview
+// ---------------------------------------------------------------------------
+
+// buildImportRows: หยิบแถวใบนำเข้าที่หน้าเว็บขึ้นว่าใกล้หมดอายุหรือหมดอายุแล้ว
+//
+// 1 แถวในจดหมาย = 1 แถวในตารางบนหน้าเว็บ (1 โซ่ใบอนุญาต) ไม่ได้จัดกลุ่มใหม่
+// ตามเลขอินวอยซ์เหมือนของเดิม ซึ่งทำให้ใบเดียวแตกเป็นหลายแถวจนนับไม่ตรงกับการ์ด
+//
+// tracked = จำนวนใบนำเข้าทั้งหมดที่ตรวจ ตรงกับการ์ด "ใบอนุญาตนำเข้า" บนหน้าเว็บ
+func buildImportRows(today time.Time, overview []LicenseOverviewRow) ([]mailer.ImportRow, mailer.Counts, int) {
 	var counts mailer.Counts
 	rows := []mailer.ImportRow{}
+	tracked := 0
 
-	if config.DB == nil {
-		return rows, counts, 0
-	}
+	details := importItemDetails()
 
-	var items []models.LicenseItem
-	if err := config.DB.Where("completed IS NOT TRUE").Order("id asc").Find(&items).Error; err != nil {
-		return rows, counts, 0
-	}
+	for _, r := range overview {
+		if r.LicenseType != models.LicenseTypeImport {
+			continue
+		}
+		tracked++
 
-	type group struct {
-		row   mailer.ImportRow
-		index int
-	}
-	groups := map[string]*group{}
-	order := []string{}
-
-	for _, it := range items {
-		// หน้าเว็บถือว่าเสร็จสิ้นเมื่อ "ติ๊กเสร็จแล้ว หรือ พิมพ์คำว่าเสร็จสิ้นในช่องหมายเหตุ"
-		// อีเมลต้องใช้กติกาเดียวกัน ไม่งั้นแถวที่ปิดงานด้วยหมายเหตุจะยังถูกแจ้งซ้ำ
-		if importItemDone(it) {
+		status, alert := alertStatusOf(r.Status)
+		if !alert {
 			continue
 		}
 
-		// เครื่องที่ไม่มีเลขใบนำเข้าแล้ว ไม่ใช่ใบอนุญาตนำเข้าใบหนึ่ง
-		//
-		// เกิดได้เมื่อใบนำเข้าถูกลบไปแล้วแต่เครื่องยังผูกกับใบนำออกอยู่ จึงถูกเก็บไว้
-		// โดยล้างเฉพาะช่องฝั่งนำเข้า (ดู deleteImportLicenseItems)
-		// ปล่อยผ่านจะได้แถวแจ้งเตือนที่ช่องเลขใบอนุญาตว่างเปล่า อ่านแล้วไม่รู้ว่าใบไหน
-		//
-		// ตอนนี้รอดมาได้เพราะวันที่ออกใบถูกล้างไปด้วย แล้ว alertExpiryDay คืน false
-		// แต่นั่นคือรอดโดยบังเอิญ ไม่ใช่เพราะมีใครตั้งใจกัน จึงกันไว้ตรงนี้ให้ชัด
-		if strings.TrimSpace(it.LicenseNo) == "" {
-			continue
+		row := mailer.ImportRow{
+			LicenseNo:  r.CurrentLicenseNo,
+			InvoiceNo:  strings.TrimSpace(r.InvoiceNo),
+			Model:      strings.TrimSpace(r.Model),
+			Machines:   overviewMachines(r),
+			IssueDate:  r.IssueDate,
+			ExpiryDate: r.ExpiryDate,
+			DaysLeft:   overviewDaysLeft(r, today),
+			Status:     status,
 		}
 
-		key := it.LicenseNo + "\x00" + it.InvoiceNo
-		g, ok := groups[key]
-		if !ok {
-			g = &group{row: mailer.ImportRow{
-				LicenseNo:     it.LicenseNo,
-				InvoiceNo:     it.InvoiceNo,
-				DeclarationNo: it.DeclarationNo,
-				Brand:         it.Brand,
-				Model:         it.Model,
-			}, index: len(order)}
-			groups[key] = g
-			order = append(order, key)
-		}
-
-		g.row.Machines++
-		if it.ConfirmStatus == models.LicenseItemConfirmed {
-			g.row.Confirmed++
-		}
-		if g.row.DeclarationNo == "" {
-			g.row.DeclarationNo = it.DeclarationNo
-		}
-		if g.row.Model == "" {
-			g.row.Model = it.Model
-		}
-		if g.row.Brand == "" {
-			g.row.Brand = it.Brand
-		}
-		if g.row.ExportLicenseNo == "" && strings.TrimSpace(it.ExportLicenseNo) != "" {
-			g.row.ExportLicenseNo = strings.TrimSpace(it.ExportLicenseNo)
-		}
-		if it.IssueDate != nil && (g.row.IssueDate == nil || it.IssueDate.Before(*g.row.IssueDate)) {
-			g.row.IssueDate = it.IssueDate
-		}
-	}
-
-	tracked := len(order)
-
-	for _, key := range order {
-		row := groups[key].row
-
-		// ปิดงานแล้ว หรือต่ออายุไปแล้ว → ไม่ต้องแจ้ง (ตรงกับที่เห็นบนหน้าเว็บ)
-		if alertIdx.skipped(models.LicenseTypeImport, row.LicenseNo) {
-			continue
-		}
-
-		ov, hasOverview := alertIdx.overview(models.LicenseTypeImport, row.LicenseNo)
-
-		// จำนวนเครื่องต้องเป็นเลขเดียวกับคอลัมน์ "จำนวนเครื่อง" บนหน้า License Overview
-		// หน้าเว็บนับทุกเครื่องที่อยู่บนใบอนุญาตใบนั้น รวมเครื่องที่ปิดงานไปแล้วด้วย
-		if hasOverview {
-			if n := overviewMachines(ov); n > 0 {
-				row.Machines = n
+		// คอลัมน์ที่หน้าเว็บไม่ได้แสดงในตาราง แต่จดหมายมีช่องให้ (ใบขนสินค้า ·
+		// ตราอักษร · ยืนยันแล้ว) เติมจากทะเบียนเครื่อง — เป็นข้อมูลประกอบอย่างเดียว
+		// ไม่มีผลว่าใบไหนจะถูกแจ้งหรือไม่ถูกแจ้ง
+		if d, ok := details[NormalizeCodeValue(r.CurrentLicenseNo)]; ok {
+			row.DeclarationNo = d.DeclarationNo
+			row.Brand = d.Brand
+			row.Confirmed = d.Confirmed
+			row.ExportLicenseNo = d.ExportLicenseNo
+			if row.InvoiceNo == "" {
+				row.InvoiceNo = d.InvoiceNo
+			}
+			if row.Model == "" {
+				row.Model = d.Model
 			}
 		}
 
-		expDay, ok := alertExpiryDay(ov, hasOverview, row.IssueDate, LicenseValidityMonths, today)
-		if !ok {
-			continue
-		}
-		row.ExpiryDate = &expDay
-		row.DaysLeft = models.DaysBetween(today, expDay)
-
-		switch {
-		case row.DaysLeft < 0:
-			row.Status = mailer.StatusExpired
-			counts.Expired++
-		case row.DaysLeft <= withinDays:
-			row.Status = mailer.StatusExpiring
-			counts.Expiring++
-		default:
-			continue
-		}
-
-		rows = append(rows, row)
-	}
-
-	// ใบนำเข้าที่รู้จักจากชีตต่ออายุอย่างเดียว — ไม่มีรายการเครื่อง แต่ก็ต้องแจ้งเตือน
-	for _, r := range alertIdx.alertExtraRows(models.LicenseTypeImport) {
-		row := mailer.ImportRow{
-			LicenseNo:  r.CurrentLicenseNo,
-			Model:      r.Model,
-			ExpiryDate: r.ExpiryDate,
-			// ใบกลุ่มนี้ยังไม่มีไฟล์รายการเครื่อง จำนวนจึงมาจากโควต้าในชีตต่ออายุ
-			Machines: overviewMachines(r),
-		}
-		if r.DaysLeft != nil {
-			row.DaysLeft = *r.DaysLeft
-		}
-		if r.Status == models.LicenseStatusExpired {
-			row.Status = mailer.StatusExpired
+		if status == mailer.StatusExpired {
 			counts.Expired++
 		} else {
-			row.Status = mailer.StatusExpiring
 			counts.Expiring++
 		}
-		tracked++
+
 		rows = append(rows, row)
 	}
 
 	sortImportRows(rows)
 	return rows, counts, tracked
+}
+
+// importItemDetail = ข้อมูลประกอบของใบนำเข้าใบหนึ่ง ที่มีอยู่เฉพาะในทะเบียนเครื่อง
+type importItemDetail struct {
+	InvoiceNo       string
+	DeclarationNo   string
+	Brand           string
+	Model           string
+	Confirmed       int
+	ExportLicenseNo string
+}
+
+// importItemDetails: อ่านทะเบียนเครื่องมาเติมคอลัมน์ประกอบของตารางใบนำเข้า
+//
+// อ่านทุกแถว ไม่ได้กรองเครื่องที่ติ๊กเสร็จสิ้นออก เพราะคอลัมน์พวกนี้เป็นข้อมูลของ
+// "ใบ" ไม่ใช่ของ "งานที่ค้าง" — ใบที่เครื่องปิดครบแล้วก็ยังต้องมีเลขใบขนสินค้าให้อ่าน
+func importItemDetails() map[string]importItemDetail {
+	out := map[string]importItemDetail{}
+	if config.DB == nil {
+		return out
+	}
+
+	var items []models.LicenseItem
+	if err := config.DB.Order("sort_order asc, id asc").Find(&items).Error; err != nil {
+		return out
+	}
+
+	for _, it := range items {
+		key := NormalizeCodeValue(it.LicenseNo)
+		if key == "" {
+			continue
+		}
+		d := out[key]
+		if d.InvoiceNo == "" {
+			d.InvoiceNo = strings.TrimSpace(it.InvoiceNo)
+		}
+		if d.DeclarationNo == "" {
+			d.DeclarationNo = strings.TrimSpace(it.DeclarationNo)
+		}
+		if d.Brand == "" {
+			d.Brand = strings.TrimSpace(it.Brand)
+		}
+		if d.Model == "" {
+			d.Model = strings.TrimSpace(it.Model)
+		}
+		if d.ExportLicenseNo == "" {
+			d.ExportLicenseNo = strings.TrimSpace(it.ExportLicenseNo)
+		}
+		if it.ConfirmStatus == models.LicenseItemConfirmed {
+			d.Confirmed++
+		}
+		out[key] = d
+	}
+	return out
 }
 
 func sortImportRows(rows []mailer.ImportRow) {
@@ -440,86 +321,169 @@ func sortImportRows(rows []mailer.ImportRow) {
 	})
 }
 
-// buildExportRows: ตารางใบอนุญาตนำออกในอีเมล
+// ---------------------------------------------------------------------------
+// ตารางใบอนุญาตนำออก = แท็บ "ใบอนุญาตนำออก" (การ์ดสรุป + ตารางด้านล่าง)
 //
-// อ่านจากหน้า License Overview ซึ่งรวมข้อมูลจาก "ชีตต่ออายุ" (license_renewals)
-// เป็นหลัก — ชีตเดียวกับที่ผู้ใช้อัปผ่านปุ่ม Upload License อยู่แล้ว
+// หน้านั้นไม่ได้อ่านจาก buildLicenseOverview แต่อ่านจากชีตต่ออายุโดยตรง
+// (GET /license-renewal → loadLicenseRenewals) แล้วย่อให้เหลือ "ใบปัจจุบันของแต่ละสาย"
+// ฝั่งจอ จากนั้นติดป้ายสถานะตาม licenseRenewalStatus และทับด้วย "ปิดโดยผู้ใช้" ถ้ามี
 //
-// ของเดิมอ่านจาก export_license_items ซึ่งมีข้อมูลก็ต่อเมื่อมีคนไปอัปไฟล์
-// Serial Allocation ที่หน้าใบอนุญาตนำออกแยกอีกหนึ่งไฟล์ ถ้าไม่ได้อัป ตารางใบนำออก
-// ในอีเมลจะว่างทั้งที่ชีตต่ออายุมีข้อมูลครบอยู่แล้ว
+// จดหมายจึงต้องเดินทางเดียวกันทุกขั้น ไม่งั้นยอด "หมดอายุแล้ว" จะคนละเลขกับการ์ด
+// (เคยต่างกันถึง 33 ใบ เทียบกับ 1 ใบ เพราะ overview ถือว่าใบที่ REMAIN = 0 จบแล้ว
+// แต่การ์ดบนหน้านั้นนับทุกใบที่เลยวันหมดอายุ)
+// ---------------------------------------------------------------------------
+
+// exportBranch = 1 สาย (ใบนำเข้า + ประเทศ) พร้อมสถานะที่แสดงบนตารางจริง
+type exportBranch struct {
+	Row    models.LicenseRenewal
+	Status string
+}
+
+// currentExportBranches: ย่อชีตต่ออายุให้เหลือใบปัจจุบันของแต่ละสาย
 //
-// ตอนนี้ใบนำออกทุกใบที่อยู่ในชีตต่ออายุจะถูกแจ้งเตือน ไม่ว่าจะมีไฟล์รายการเครื่อง
-// หรือไม่ ถ้ามีไฟล์รายการเครื่องอยู่ด้วย จำนวนเครื่องจะใช้ยอดนับจริงจากไฟล์นั้น
-// (overviewMachines ดูที่ Items ก่อน แล้วค่อยถอยไปใช้โควต้าในชีตต่ออายุ)
-func buildExportRows(today time.Time, withinDays int, alertIdx licenseAlertIndex) ([]mailer.ExportRow, mailer.Counts, int) {
+// ลอกลำดับขั้นมาจากหน้าเว็บตรง ๆ (currentBranches + statusOf ใน ExportLicensePanel):
+//
+//	คีย์ของสาย   = เลขใบนำเข้า + ประเทศ (ตัวพิมพ์ใหญ่) · ใบที่ไม่มีเลขใบนำเข้าแล้ว
+//	               แยกเป็นสายของตัวเองตามเลขใบนำออก เพื่อไม่ให้ใบคนละใบปนสายกัน
+//	ใบปัจจุบัน    = แถวที่ "ใหม่ที่สุด" ของสาย (วันออกใบ → ลำดับในไฟล์ → id)
+//	สถานะ        = สถานะของแถวนั้น ทับด้วย "นำออกแล้ว (ปิดโดยผู้ใช้)" ถ้าคนกดอนุมัติปิดไว้
+func currentExportBranches() []exportBranch {
+	if config.DB == nil {
+		return nil
+	}
+
+	rows := loadLicenseRenewals()
+	closed := closedExportLicenseNos()
+
+	type branch struct{ latest models.LicenseRenewal }
+	byKey := map[string]*branch{}
+	order := []string{}
+
+	for i := range rows {
+		imp := strings.TrimSpace(rows[i].ImportLicenseNo)
+		exp := strings.TrimSpace(rows[i].ExportLicenseNo)
+		if imp == "" && exp == "" {
+			continue
+		}
+
+		key := "\x00orphan|" + strings.ToUpper(exp)
+		if imp != "" {
+			key = strings.ToUpper(imp) + "|" + strings.ToUpper(strings.TrimSpace(rows[i].Country))
+		}
+
+		cur, ok := byKey[key]
+		if !ok {
+			byKey[key] = &branch{latest: rows[i]}
+			order = append(order, key)
+			continue
+		}
+		if renewalRowIsNewer(rows[i], cur.latest) {
+			cur.latest = rows[i]
+		}
+	}
+
+	out := make([]exportBranch, 0, len(order))
+	for _, k := range order {
+		r := byKey[k].latest
+		status := r.Status
+		if closed[NormalizeCodeValue(r.ExportLicenseNo)] {
+			// ป้ายบนหน้าเว็บคือ "นำออกแล้ว" — ไม่ใช่รายการที่ต้องดำเนินการ
+			status = models.LicenseStatusCompleted
+		}
+		out = append(out, exportBranch{Row: r, Status: status})
+	}
+	return out
+}
+
+// closedExportLicenseNos: ใบนำออกที่มีคนกดอนุมัติปิดเอง (เทียบเลขแบบ normalize
+// เหมือนที่หน้าเว็บทำ เพราะเลขใบในไฟล์คนละรอบเขียนขีดและเว้นวรรคไม่เหมือนกัน)
+func closedExportLicenseNos() map[string]bool {
+	out := map[string]bool{}
+	for _, mc := range loadManualCloses() {
+		if mc.LicenseType != models.LicenseTypeExport {
+			continue
+		}
+		if k := NormalizeCodeValue(mc.LicenseNo); k != "" {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// renewalRowIsNewer: แถวไหนใหม่กว่ากันในสายเดียวกัน — กติกาเดียวกับ isNewer บนหน้าเว็บ
+func renewalRowIsNewer(a, b models.LicenseRenewal) bool {
+	switch {
+	case a.IssueDate != nil && b.IssueDate != nil && !a.IssueDate.Equal(*b.IssueDate):
+		return a.IssueDate.After(*b.IssueDate)
+	case a.IssueDate != nil && b.IssueDate == nil:
+		return true
+	case a.IssueDate == nil && b.IssueDate != nil:
+		return false
+	}
+	if a.SortOrder != b.SortOrder {
+		return a.SortOrder > b.SortOrder
+	}
+	return a.ID > b.ID
+}
+
+// branchMachines: จำนวนเครื่องบนใบนำออกใบนั้น ตามที่กรอกไว้ในชีตต่ออายุ
+//
+// STOCK คือยอดที่อยู่บนใบใบนี้ (คอลัมน์เดียวกับที่การ์ด "จำนวนเครื่องทั้งหมด" รวมไว้)
+// ใบที่ยังไม่ได้กรอก STOCK ถอยไปใช้ TOTAL ซึ่งเป็นโควต้าของใบนำเข้า
+func branchMachines(r models.LicenseRenewal) int {
+	if r.Stock > 0 {
+		return r.Stock
+	}
+	if r.Total > 0 {
+		return r.Total
+	}
+	return 0
+}
+
+// renewalDaysLeft: จำนวนวันที่ป้ายสถานะบนหน้าเว็บแสดงไว้
+func renewalDaysLeft(r models.LicenseRenewal, today time.Time) int {
+	if r.DaysLeft != nil {
+		return *r.DaysLeft
+	}
+	if r.ExpireDate == nil {
+		return 0
+	}
+	return models.DaysBetween(today, *r.ExpireDate)
+}
+
+// buildExportRows: ตารางใบอนุญาตนำออกในจดหมาย
+//
+// tracked = จำนวนสายทั้งหมด ตรงกับการ์ด "ใบอนุญาตนำออก" บนหน้าเว็บ
+func buildExportRows(today time.Time, overview []LicenseOverviewRow) ([]mailer.ExportRow, mailer.Counts, int) {
 	var counts mailer.Counts
 	rows := []mailer.ExportRow{}
-	tracked := 0
 
-	for _, r := range alertIdx.rowsOfType(models.LicenseTypeExport) {
-		tracked++
+	importExpiry := importExpiryByNo(overview)
+	branches := currentExportBranches()
 
-		// ปิดงานแล้ว หรือต่ออายุไปแล้ว → ไม่ต้องแจ้ง (ตรงกับที่เห็นบนหน้าเว็บ)
-		if alertIdx.skipped(models.LicenseTypeExport, r.CurrentLicenseNo) {
-			continue
-		}
-		if r.ExpiryDate == nil {
+	for _, b := range branches {
+		status, alert := alertStatusOf(b.Status)
+		if !alert {
 			continue
 		}
 
-		exp := *r.ExpiryDate
-		expDay := time.Date(exp.Year(), exp.Month(), exp.Day(), 0, 0, 0, 0, today.Location())
-
+		r := b.Row
 		row := mailer.ExportRow{
-			ExportLicenseNo: r.CurrentLicenseNo,
+			ExportLicenseNo: strings.TrimSpace(r.ExportLicenseNo),
+			ImportLicenseNo: strings.TrimSpace(r.ImportLicenseNo),
+			Machines:        branchMachines(r),
 			IssueDate:       r.IssueDate,
-			Machines:        overviewMachines(r),
-			ExpiryDate:      &expDay,
-			DaysLeft:        models.DaysBetween(today, expDay),
+			ExpiryDate:      r.ExpireDate,
+			DaysLeft:        renewalDaysLeft(r, today),
+			Status:          status,
+		}
+		if exp, ok := importExpiry[NormalizeCodeValue(row.ImportLicenseNo)]; ok {
+			row.ImportExpiryDate = exp
 		}
 
-		// แจ้งเฉพาะใบที่หมดอายุแล้วหรือใกล้หมดอายุ ใบที่ยังเหลือเวลาอีกนานไม่ต้องรบกวน
-		switch {
-		case row.DaysLeft < 0:
-			row.Status = mailer.StatusExpired
-		case row.DaysLeft <= withinDays:
-			row.Status = mailer.StatusExpiring
-		default:
-			continue
-		}
+		fillExportLeadFields(&row, today, &counts)
 
-		// นับ 15 วันปฏิทินจากวันออกใบนำออก ให้ตรงกับที่หน้าเว็บแสดง
-		// ถ้าสองที่คิดคนละแบบ เมลจะบอกวันหนึ่ง หน้าจอบอกอีกวัน
-		//
-		// r คือแถวใบนำออกจากหน้า overview โดยตรง r.IssueDate จึงเป็นวันออกใบนำออก
-		// ไม่ใช่ของใบนำเข้า
-		//
-		// ไม่มีวันออกใบ = คิดกำหนดยื่นไม่ได้ ข้ามไป ดีกว่าเดาจากวันหมดอายุ
-		// เพราะเดือนยาวไม่เท่ากัน เดาแล้วจะคลาดกับหน้าเว็บ
-		if r.IssueDate != nil {
-			issDay := time.Date(r.IssueDate.Year(), r.IssueDate.Month(), r.IssueDate.Day(), 0, 0, 0, 0, today.Location())
-			leadDay := issDay.AddDate(0, 0, models.ExportLicenseLeadDays)
-			row.LeadDate = &leadDay
-			row.LeadDaysLeft = models.DaysBetween(today, leadDay)
-			if row.LeadDaysLeft < 0 {
-				row.LeadStatus = mailer.LeadOverdue
-				counts.LeadOverdue++
-			} else {
-				row.LeadStatus = mailer.LeadDue
-				row.LeadUrgent = row.LeadDaysLeft <= models.ExportLicenseLeadWarnDays
-				if row.LeadUrgent {
-					counts.LeadDueSoon++
-				}
-			}
-		} else {
-			// ไม่มีวันออกใบในไฟล์ = คิดกำหนดยื่นไม่ได้
-			// ยังส่งแถวนี้ในเมล เพราะเรื่องวันหมดอายุยังต้องแจ้ง
-			// แค่เว้นช่องกำหนดยื่นไว้ ดีกว่าเดาจากวันหมดอายุแล้วคลาดกับหน้าเว็บ
-			row.LeadStatus = mailer.LeadNoDate
-		}
-
-		if row.Status == mailer.StatusExpired {
+		if status == mailer.StatusExpired {
 			counts.Expired++
 		} else {
 			counts.Expiring++
@@ -529,7 +493,55 @@ func buildExportRows(today time.Time, withinDays int, alertIdx licenseAlertIndex
 	}
 
 	sortExportRows(rows)
-	return rows, counts, tracked
+	return rows, counts, len(branches)
+}
+
+// importExpiryByNo: วันหมดอายุของใบนำเข้าแต่ละใบ ตามที่หน้าเว็บแสดง
+// ใช้เติมคอลัมน์ "วันหมดอายุใบนำเข้า" ในไฟล์แนบของจดหมาย
+func importExpiryByNo(overview []LicenseOverviewRow) map[string]*time.Time {
+	out := map[string]*time.Time{}
+	for i := range overview {
+		if overview[i].LicenseType != models.LicenseTypeImport {
+			continue
+		}
+		if k := NormalizeCodeValue(overview[i].CurrentLicenseNo); k != "" {
+			out[k] = overview[i].ExpiryDate
+		}
+	}
+	return out
+}
+
+// fillExportLeadFields: ช่อง "กำหนดยื่น กสทช." ของแถวใบนำออก
+//
+// นับ 15 วันปฏิทินจากวันออกใบ ตรงกับที่หน้า License Overview แสดง (fillExportLeadDate)
+// ไม่มีวันออกใบ = คิดกำหนดยื่นไม่ได้ เว้นช่องไว้ ดีกว่าเดาจากวันหมดอายุแล้วคลาดกับหน้าเว็บ
+//
+// ตัวเลขสองตัวนี้ไม่ถูกนับเป็น "รายการที่ต้องดำเนินการ" อีกแล้ว — ใบหนึ่งใบนับหนึ่งรายการ
+// ตามจำนวนใบบนหน้าเว็บ ส่วนกำหนดยื่นเป็นรายละเอียดของใบนั้น ไม่ใช่รายการเพิ่มอีกหนึ่ง
+func fillExportLeadFields(row *mailer.ExportRow, today time.Time, counts *mailer.Counts) {
+	if row.IssueDate == nil {
+		row.LeadStatus = mailer.LeadNoDate
+		return
+	}
+
+	iss := *row.IssueDate
+	issDay := time.Date(iss.Year(), iss.Month(), iss.Day(), 0, 0, 0, 0, today.Location())
+	leadDay := issDay.AddDate(0, 0, models.ExportLicenseLeadDays)
+
+	row.LeadDate = &leadDay
+	row.LeadDaysLeft = models.DaysBetween(today, leadDay)
+
+	if row.LeadDaysLeft < 0 {
+		row.LeadStatus = mailer.LeadOverdue
+		counts.LeadOverdue++
+		return
+	}
+
+	row.LeadStatus = mailer.LeadDue
+	row.LeadUrgent = row.LeadDaysLeft <= models.ExportLicenseLeadWarnDays
+	if row.LeadUrgent {
+		counts.LeadDueSoon++
+	}
 }
 
 func sortExportRows(rows []mailer.ExportRow) {
