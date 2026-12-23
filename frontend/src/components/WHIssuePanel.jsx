@@ -153,8 +153,19 @@ function todayYMD() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+// emptyMachineHint: ข้อความตอนไม่มีเครื่องให้เลือก — บอกช่วงวันที่ระบบกรองอยู่จริง
+//
+// ตัวเลขมาจาก backend (FlowPlanAheadDays / FlowPlanBehindDays) ไม่ได้เขียนทับไว้ที่นี่
+// ของเดิมเขียน "15 วัน" ไว้ตรง ๆ พอหลังบ้านเปลี่ยนรอบเบิกของ ข้อความก็โกหกทันที
+function emptyMachineHint(planWindow) {
+  if (!planWindow) return 'ไม่มีเครื่องต้องจ่ายในช่วงนี้';
+  return `ไม่มีเครื่องต้องจ่ายในช่วง ${planWindow.behind} วันย้อนหลัง ถึง ${planWindow.ahead} วันข้างหน้า`;
+}
 export default function WHIssuePanel() {
   const [machines, setMachines] = useState([]);
+  // ช่วงวันที่ backend ใช้กรองเครื่อง (ย้อนหลัง/ล่วงหน้ากี่วัน) — อ่านมาจาก API
+  // ไม่ได้เขียนเลขไว้ในหน้าจอ ถ้าหลังบ้านปรับรอบเบิกของ ข้อความตรงนี้จะเปลี่ยนตามเอง
+  const [planWindow, setPlanWindow] = useState(null);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -185,6 +196,10 @@ export default function WHIssuePanel() {
     try {
       const [ms, is] = await Promise.all([getFlowMachines(), getFlowIssues()]);
       setMachines(ms?.rows || []);
+      setPlanWindow(typeof ms?.planAheadDays === 'number' && typeof ms?.planBehindDays === 'number' ? {
+        ahead: ms.planAheadDays,
+        behind: ms.planBehindDays
+      } : null);
       setIssues(is?.rows || []);
     } catch (err) {
       if (!silent) setLoadError(err.message || 'โหลดข้อมูลไม่สำเร็จ');
@@ -486,7 +501,7 @@ export default function WHIssuePanel() {
         <label className="upload-panel-label" htmlFor="wh-machine-select">
           Machine (MC#)
         </label>
-        <SelectField id="wh-machine-select" searchable searchPlaceholder="พิมพ์เลขเครื่องเพื่อค้นหา..." value={selected?.machineNo || ''} disabled={loading || detailLoading || machineOptions.length === 0} placeholder={machineOptions.length === 0 ? 'ไม่มีเครื่องต้องจ่ายในช่วง 15 วันย้อนหลัง ถึง 15 วันข้างหน้า' : '— เลือก MC# —'} options={machineOptions} onChange={v => v && openMachine(v, true)} />
+        <SelectField id="wh-machine-select" searchable searchPlaceholder="พิมพ์เลขเครื่องเพื่อค้นหา..." value={selected?.machineNo || ''} disabled={loading || detailLoading || machineOptions.length === 0} placeholder={machineOptions.length === 0 ? emptyMachineHint(planWindow) : '— เลือก MC# —'} options={machineOptions} onChange={v => v && openMachine(v, true)} />
       </div>
 
       {/* สองชีตในไฟล์แผนบอกไม่ตรงกัน — ไม่บล็อกการจ่ายของ แต่ต้องให้เห็น

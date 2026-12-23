@@ -1,6 +1,7 @@
 package mailer
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -118,22 +119,51 @@ func TestNextRunAfterSkipsToNextWeekWhenPassed(t *testing.T) {
 func TestCountsAndSubject(t *testing.T) {
 	r := sampleReport()
 
-	if got := r.TotalActions(); got != 6 {
+	// นับเป็น "ใบ" — ใบนำเข้า 2 ใบ (หมดอายุ 1 ใกล้หมด 1) + ใบนำออก 2 ใบ = 4
+	// บรรทัดกำหนดยื่น กสทช. ไม่ถูกนับซ้ำเข้ามาอีก แม้ทั้งสองใบจะเลยกำหนดยื่นแล้ว
+	if got := r.TotalActions(); got != 4 {
 		t.Fatalf("จำนวนรายการต้องดำเนินการผิด: %d", got)
 	}
-	if got := r.Urgent(); got != 4 {
+	if got := r.Urgent(); got != 2 {
 		t.Fatalf("จำนวนรายการเร่งด่วนผิด: %d", got)
 	}
 
 	subject := r.Subject()
-	if !strings.Contains(subject, "เร่งด่วน 4 รายการ") {
+	if !strings.Contains(subject, "เร่งด่วน 2 รายการ") {
 		t.Fatalf("หัวข้ออีเมลไม่บอกจำนวนเร่งด่วน: %s", subject)
 	}
-	if !strings.Contains(subject, "ต้องดำเนินการ 6 รายการ") {
+	if !strings.Contains(subject, "ต้องดำเนินการ 4 รายการ") {
 		t.Fatalf("หัวข้ออีเมลไม่บอกจำนวนรวม: %s", subject)
 	}
 	if strings.HasPrefix(subject, "[") {
 		t.Fatalf("หัวข้ออีเมลควรขึ้นต้นด้วยข้อความปกติ: %s", subject)
+	}
+}
+
+// TestSubjectCountMatchesBody: หัวจดหมายกับเนื้อจดหมายต้องบอกจำนวนเดียวกันเสมอ
+//
+// เคยไม่ตรงกันมาก่อน — เนื้อจดหมายนับเป็นใบ (breakdownGroups) ส่วนหัวจดหมาย
+// บวกบรรทัดกำหนดยื่น กสทช. เข้ามาด้วย ใบเดียวที่ทั้งหมดอายุและเลยกำหนดยื่น
+// จึงขึ้นหัวว่า "2 รายการ" แต่เนื้อในบอก "1 รายการ"
+func TestSubjectCountMatchesBody(t *testing.T) {
+	cases := map[string]WeeklyReport{
+		"ตัวอย่างปกติ": sampleReport(),
+		"ใบเดียวที่หมดอายุและเลยกำหนดยื่น": func() WeeklyReport {
+			r := sampleReport()
+			r.Import = nil
+			r.ImportCounts = Counts{}
+			r.Export = r.Export[:1]
+			r.ExportCounts = Counts{Expired: 1, LeadOverdue: 1}
+			return r
+		}(),
+	}
+
+	for name, r := range cases {
+		body := breakdownTotal(breakdownGroups(r))
+		want := fmt.Sprintf("ต้องดำเนินการ %d รายการ", body)
+		if !strings.Contains(r.Subject(), ArabicDigits(want)) {
+			t.Fatalf("%s: เนื้อจดหมายบอก %d รายการ แต่หัวจดหมายเป็น %q", name, body, r.Subject())
+		}
 	}
 }
 

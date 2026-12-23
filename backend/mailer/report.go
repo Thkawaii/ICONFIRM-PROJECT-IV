@@ -60,8 +60,17 @@ type Counts struct {
 	LeadDueSoon int `json:"leadDueSoon"`
 }
 
-func (c Counts) Total() int {
-	return c.Expired + c.Expiring + c.LeadOverdue + c.LeadDueSoon
+// Licenses: จำนวน "ใบอนุญาต" ที่ต้องดำเนินการ — 1 ใบนับ 1 รายการเสมอ
+//
+// ของเดิมเป็น Total() ที่บวกบรรทัดกำหนดยื่น กสทช. เข้ามาด้วย ใบที่ทั้งหมดอายุ
+// และเลยกำหนดยื่นจึงถูกนับสองครั้ง หัวจดหมายเลยบอก "ต้องดำเนินการ 2 รายการ"
+// ทั้งที่เนื้อจดหมายและหน้าเว็บมีใบเดียว (เนื้อจดหมายตัดบรรทัดนั้นออกไปแล้ว
+// ตั้งแต่ breakdownGroups แต่หัวจดหมายยังนับแบบเดิมค้างไว้)
+//
+// กำหนดยื่น กสทช. ยังอยู่ครบในตารางใบนำออก เป็นรายละเอียดของใบนั้น
+// ไม่ใช่รายการเพิ่มอีกหนึ่งรายการ
+func (c Counts) Licenses() int {
+	return c.Expired + c.Expiring
 }
 
 type WeeklyReport struct {
@@ -140,14 +149,17 @@ func (r WeeklyReport) MonthYear() int {
 	return displayYear(r.anchorDay().Year(), r.BuddhistEra)
 }
 
+// TotalActions: ยอดบนหัวจดหมาย ต้องเท่ากับยอดในเนื้อจดหมาย (breakdownGroups)
+// และเท่ากับผลรวมของการ์ด "ใกล้หมดอายุ + หมดอายุแล้ว" บนหน้าเว็บ
 func (r WeeklyReport) TotalActions() int {
-	return r.ImportCounts.Total() + r.ExportCounts.Total()
+	return r.ImportCounts.Licenses() + r.ExportCounts.Licenses()
 }
 
 func (r WeeklyReport) IsEmpty() bool { return r.TotalActions() == 0 }
 
+// Urgent: ใบที่หมดอายุไปแล้ว — นับเป็นใบ ไม่บวกบรรทัดกำหนดยื่นซ้ำเข้ามาอีก
 func (r WeeklyReport) Urgent() int {
-	return r.ImportCounts.Expired + r.ExportCounts.Expired + r.ExportCounts.LeadOverdue
+	return r.ImportCounts.Expired + r.ExportCounts.Expired
 }
 
 func ISOWeekKey(t time.Time) string {
